@@ -183,7 +183,7 @@ export function Topbar({ onMenuClick }) {
             {trail.length === 0 && (
               <li className="topbar-brand" aria-current="page">
                 <img src="/images/logo.png" alt="" />
-                <span>Brick x Brick</span>
+                <span>JJC-R</span>
               </li>
             )}
             {trail.map((item, i) => (

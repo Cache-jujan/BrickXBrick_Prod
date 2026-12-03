@@ -6,7 +6,7 @@ A Word or Excel file cannot hold JavaScript. What it can hold is **active conten
 project (`vbaProject.bin`), ActiveX controls, embedded OLE objects, links to other workbooks,
 or a remote template that Word downloads when the file opens.
 
-BrickXBrick never runs any of this. Only two routes take Office files (BOM import `.xlsx`,
+JJC-R never runs any of this. Only two routes take Office files (BOM import `.xlsx`,
 contract extract `.docx`), the server reads cell values or document text only, stores nothing,
 and never opens the file in Word or Excel. On top of that, a file carrying active content is
 now **refused**, so nothing unsafe is even accepted.

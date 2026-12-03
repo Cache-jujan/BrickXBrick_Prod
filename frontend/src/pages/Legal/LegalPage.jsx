@@ -66,7 +66,7 @@ export function LegalPage() {
           <p className="legal-eyebrow">{t("legal.eyebrow_label")}</p>
           <h1>{t("account.terms_privacy")}</h1>
           <p className="legal-lede">
-            How Brick x Brick may be used, and how your personal data is handled under the Data Privacy Act of
+            How JJC-R may be used, and how your personal data is handled under the Data Privacy Act of
             2012 (RA 10173).
           </p>
           {data && (

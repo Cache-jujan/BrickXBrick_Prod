@@ -8,7 +8,7 @@
 //   2. a tab also refetches when you come back to it (tab switch or window
 //      focus), because background tabs throttle timers and can miss a message.
 
-const CHANNEL_NAME = "brickxbrick-notifications";
+const CHANNEL_NAME = "jjcr-notifications";
 const FOCUS_THROTTLE_MS = 1000;
 
 let channel = null;

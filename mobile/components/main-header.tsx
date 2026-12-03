@@ -37,7 +37,7 @@ export function MainHeader({ title, tagline, hideAvatar }: Props) {
         <View style={styles.brand}>
           <BrandMark size={34} />
           <View>
-            <Text style={styles.brandName}>Brick x Brick</Text>
+            <Text style={styles.brandName}>JJC-R</Text>
             {tagline ? <Text style={styles.tagline}>{tagline}</Text> : null}
           </View>
         </View>

@@ -121,7 +121,7 @@ export function TermsAcceptPage() {
           <p className="legal-eyebrow">{firstName ? t("legal.eyebrow_named", { name: firstName }) : t("legal.eyebrow")}</p>
           <h1>{t("legal.title")}</h1>
           <p className="legal-lede">
-            Brick x Brick holds company records and your personal data, so we need your agreement first. Read the
+            JJC-R holds company records and your personal data, so we need your agreement first. Read the
             documents below, then agree at the bottom of the screen. You&apos;ll only be asked again if they change.
           </p>
           {data && (

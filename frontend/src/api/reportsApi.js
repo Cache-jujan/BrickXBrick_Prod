@@ -57,7 +57,7 @@ export async function downloadReportPdf({ projectIds, from, to }) {
     );
     return {
       blob: response.data,
-      filename: filenameFrom(response.headers["content-disposition"], `brickxbrick-report-${from}-to-${to}.pdf`),
+      filename: filenameFrom(response.headers["content-disposition"], `jjcr-report-${from}-to-${to}.pdf`),
       reportId: response.headers["x-report-id"],
       anchorStatus: response.headers["x-report-anchor-status"],
     };

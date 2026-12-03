@@ -2,7 +2,7 @@
 // the person chose (same storage key as LocaleProvider), then English, then the key itself.
 import messages from "../../../shared/i18n/messages.json";
 
-const STORAGE_KEY = "brickxbrick.locale.v1";
+const STORAGE_KEY = "jjcr.locale.v1";
 
 export function translate(key, values = {}) {
   let locale = "en";

@@ -56,7 +56,7 @@ recalculation and the variance alert. Idempotency uses the existing UNIQUE
 ### D5. Local database in the cloud session
 
 The cloud container has no Docker daemon, so local verification used the
-installed PostgreSQL 16 (database `brickxbrick`, user `brickuser`) instead of
+installed PostgreSQL 16 (database `jjcr`, user `brickuser`) instead of
 the Docker Postgres 14 in `docker-compose.yml`. Neon was never touched. Re-run
 the checkpoints on Docker Postgres 14 on your machine if you want exact parity.
 

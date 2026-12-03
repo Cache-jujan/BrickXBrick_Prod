@@ -42,7 +42,7 @@ export function AuthShell({ children }) {
             </ul>
           </div>
 
-          <p className="auth-copyright">&copy; 2026 Brick x Brick</p>
+          <p className="auth-copyright">&copy; 2026 JJC-R</p>
         </div>
       </aside>
 

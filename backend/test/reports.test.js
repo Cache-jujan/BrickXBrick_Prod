@@ -180,7 +180,7 @@ test("PDF: General Manager gets a real PDF attachment and one Pending report_eve
   const res = await post("/api/reports/pdf", PDF_BODY);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "application/pdf");
-  assert.match(res.headers.get("content-disposition"), /^attachment; filename="brickxbrick-report-2026-10-01-to-2026-10-31\.pdf"$/);
+  assert.match(res.headers.get("content-disposition"), /^attachment; filename="jjcr-report-2026-10-01-to-2026-10-31\.pdf"$/);
   assert.equal(res.buffer.subarray(0, 5).toString(), "%PDF-");
   assert.equal(state.inserts.length, 1);
   const [reportId, generatedBy, projectIds, from, to, , totals, hash] = state.inserts[0];

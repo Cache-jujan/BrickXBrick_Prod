@@ -1,7 +1,7 @@
 {
-  "name": "brickxbrick-backend",
+  "name": "jjcr-backend",
   "version": "0.1.0",
-  "description": "Brick x Brick backend API (Node.js + Express)",
+  "description": "JJC-R backend API (Node.js + Express)",
   "main": "src/server.js",
   "type": "commonjs",
   "scripts": {

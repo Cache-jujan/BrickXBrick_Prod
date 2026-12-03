@@ -101,7 +101,7 @@ router.post("/pdf", async (req, res, next) => {
 
     res.set({
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="brickxbrick-report-${filters.from}-to-${filters.to}.pdf"`,
+      "Content-Disposition": `attachment; filename="jjcr-report-${filters.from}-to-${filters.to}.pdf"`,
       "X-Report-Id": row.reportid,
       "X-Report-Anchor-Status": anchor.status,
       "Access-Control-Expose-Headers": "X-Report-Id, X-Report-Anchor-Status, Content-Disposition",

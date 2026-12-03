@@ -363,7 +363,7 @@ function buildReportDocDefinition(summary, options) {
       columns: [
         {
           stack: [
-            { text: "BRICK x BRICK", fontSize: 8, bold: true, color: COLOR.used, characterSpacing: 1.5 },
+            { text: "JJC-R", fontSize: 8, bold: true, color: COLOR.used, characterSpacing: 1.5 },
             { text: "Financial Report", fontSize: 20, bold: true, margin: [0, 2, 0, 0] },
           ],
         },

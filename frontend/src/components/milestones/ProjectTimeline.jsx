@@ -10,8 +10,8 @@ import { DATE_OPTIONS, FloatingCard, MilestonePopover, TaskTooltip } from "./Tim
 import { buildSchedule, clamp, getMonthCells, getMonthRange, getRange, getWeekCells } from "./timelineSchedule";
 import "./ProjectTimeline.css";
 
-const VIEW_STORAGE_KEY = "brickxbrick.timeline-view.v1";
-const HIDE_COMPLETED_KEY = "brickxbrick.timeline-hide-completed.v1";
+const VIEW_STORAGE_KEY = "jjcr.timeline-view.v1";
+const HIDE_COMPLETED_KEY = "jjcr.timeline-hide-completed.v1";
 const VIEWS = ["timeline", "board"];
 const ZOOMS = ["weeks", "months"];
 const HEADER_DATE_OPTIONS = { month: "short", day: "numeric" };

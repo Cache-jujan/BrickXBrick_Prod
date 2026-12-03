@@ -169,8 +169,8 @@ export default function TermsScreen() {
           <Text style={styles.heroTitle}>{mustAccept ? t("legal.title") : t("account.terms_privacy")}</Text>
           <Text style={styles.lede}>
             {mustAccept
-              ? "Brick x Brick holds company records and your personal data, so we need your agreement first. Read the documents below, then agree at the bottom of the screen. You'll only be asked again if the terms change."
-              : "How Brick x Brick may be used, and how your personal data is handled under the Data Privacy Act (RA 10173)."}
+              ? "JJC-R holds company records and your personal data, so we need your agreement first. Read the documents below, then agree at the bottom of the screen. You'll only be asked again if the terms change."
+              : "How JJC-R may be used, and how your personal data is handled under the Data Privacy Act (RA 10173)."}
           </Text>
           {data ? (
             <View style={styles.metaRow}>

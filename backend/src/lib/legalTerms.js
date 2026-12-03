@@ -1,4 +1,4 @@
-// Terms of Use and Privacy Notice for Brick x Brick.
+// Terms of Use and Privacy Notice for JJC-R.
 //
 // This file is the ONE place the text lives. The web app and the mobile app
 // both load it from GET /api/legal, so they always show the same words.
@@ -30,14 +30,14 @@ const termsOfUse = {
     {
       heading: "1. About these terms",
       paragraphs: [
-        `Brick x Brick is the construction project and expense management system used by ${COMPANY} ("the Company"). These Terms of Use apply to everyone who signs in to the web or mobile app.`,
+        `JJC-R is the construction project and expense management system used by ${COMPANY} ("the Company"). These Terms of Use apply to everyone who signs in to the web or mobile app.`,
         "By selecting \"I agree\", you accept these terms electronically. Under the Electronic Commerce Act (Republic Act No. 8792), this has the same effect as signing them on paper.",
       ],
     },
     {
       heading: "2. Who may use the system",
       paragraphs: [
-        "Only people given an account by the Company's System Administrator may use Brick x Brick, and only for their work for the Company. Your role (General Manager, Project Manager, Site Manager, Purchaser or System Administrator) decides what you can see and do.",
+        "Only people given an account by the Company's System Administrator may use JJC-R, and only for their work for the Company. Your role (General Manager, Project Manager, Site Manager, Purchaser or System Administrator) decides what you can see and do.",
       ],
     },
     {
@@ -110,7 +110,7 @@ const privacyNotice = {
     {
       heading: "1. Who is responsible for your data",
       paragraphs: [
-        `${COMPANY}, ${COMPANY_ADDRESS}, is the personal information controller for Brick x Brick under the Data Privacy Act of 2012 (Republic Act No. 10173). For questions or requests about your personal data, contact the Data Protection Officer: ${DPO_CONTACT}.`,
+        `${COMPANY}, ${COMPANY_ADDRESS}, is the personal information controller for JJC-R under the Data Privacy Act of 2012 (Republic Act No. 10173). For questions or requests about your personal data, contact the Data Protection Officer: ${DPO_CONTACT}.`,
       ],
     },
     {

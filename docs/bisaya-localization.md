@@ -7,7 +7,7 @@ The web and mobile clients use one checked-in message catalog at `shared/i18n/me
 ```text
 Toggle / settings
       │
-      ├─ Web LocaleProvider ── localStorage (brickxbrick.locale.v1)
+      ├─ Web LocaleProvider ── localStorage (jjcr.locale.v1)
       │         └─ React rerender; document lang follows the chosen locale
       │
       └─ Mobile LocaleProvider ── existing SQLite app_kv table
@@ -55,13 +55,13 @@ The production providers are in [`frontend/src/i18n/LocaleProvider.jsx`](../fron
 ```jsx
 // Web: state is shared across routes; localStorage restores it after refresh.
 const [locale, setLocale] = useState(() => {
-  try { return localStorage.getItem("brickxbrick.locale.v1") === "ceb" ? "ceb" : "en"; }
+  try { return localStorage.getItem("jjcr.locale.v1") === "ceb" ? "ceb" : "en"; }
   catch { return "en"; }
 });
 const setLanguage = (next) => {
   const safe = next === "ceb" ? "ceb" : "en";
   setLocale(safe);                 // rerender now; no reload
-  try { localStorage.setItem("brickxbrick.locale.v1", safe); } catch { /* session-only */ }
+  try { localStorage.setItem("jjcr.locale.v1", safe); } catch { /* session-only */ }
 };
 ```
 

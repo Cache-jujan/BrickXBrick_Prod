@@ -5,13 +5,13 @@
 // Static bundle identifier and deep-link scheme.
 // NOTE: scheme must match the redirect URI configured in your OAuth
 // provider (Supabase) — update that dashboard setting to
-// "brickxbrick://oauth/callback" if it isn't already.
-const bundleId = "com.fourloop.brickxbrick";
-const scheme = "brickxbrick";
+// "jjcr://oauth/callback" if it isn't already.
+const bundleId = "com.jjcr.hr";
+const scheme = "jjcr";
 
 const env = {
-  appName: "BrickXBrick",
-  appSlug: "brickxbrick",
+  appName: "JJC-R",
+  appSlug: "jjcr",
   scheme,
   iosBundleId: bundleId,
   androidPackage: bundleId,
@@ -135,7 +135,7 @@ const config = {
   },
   extra: {
     eas: {
-      projectId: "9d3496e7-7d9a-43f5-bad0-7f2bd270f199",
+      projectId: process.env.EAS_PROJECT_ID,
     },
   },
 };
