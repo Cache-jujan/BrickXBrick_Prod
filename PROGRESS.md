@@ -10,7 +10,7 @@ Update this file at the end of every item and session.
 
 ## Sessions
 
-- [ ] Session 1: Foundation (B1, B2, B4, B5, W1, W2, W4)
+- [x] Session 1: Foundation (B1, B2, B4, B5, W1, W2, W4) - all done on branch session-1, owner to review
 - [ ] Session 2: Workforce screens and site attendance backend (W3, W5, A1, A2, A3)
 - [ ] Session 3: Phone, attendance review and push (A4, A5, P1, P2)
 - [ ] Session 4: Money (R1, R2, R3, R4, R5, CA1, CA2, CA3)
@@ -87,3 +87,8 @@ Already chosen in the plan, to be confirmed with the client:
 ## Security findings not fixed
 
 (Medium and Low findings from each session's review.)
+
+Session 1 review (access per role, PM scoping, money, uploads, float math). No High findings. Checked: workforce routes are HR write / GM read, Site Manager, PM, Purchaser and Admin get 403 (tests); payroll settings PATCH is GM/HR only, PM read only (tests); rates and money appear only in worker and audit rows that GM/HR read (rate audit rows carry no projectId, so a PM's project audit view does not show them); all SQL is parameterised (list limit/offset are parsed integers); pesos become centavos by splitting text, the OT multiplier is stored as text, no float math; no upload added.
+- Low: a PM's project audit view shows hire/transfer/separation rows of workers on their own project (worker name, last day, reason). No money. Confirm this is wanted.
+- Low: HR cannot call /api/projects, so the Activity log project filter is empty for HR (see docs/plans/B5.md).
+- Low: no rate limit on /api/workforce/workers/similar (name search by HR/GM only).
