@@ -2,6 +2,13 @@
 
 Update this file at the end of every item and session.
 
+## Session 1 setup check (2026-12-04)
+
+- Local Postgres: WSL Postgres 16 is running (cluster 16/main, db jjcr_dev reachable from inside WSL on 127.0.0.1). NOT reachable from Windows at `localhost:5432`: that port is taken by a Windows Postgres 17 service that rejects the `postgres` password. WSL has no Node, and `sudo` needs a password, so I could not expose the WSL database. All database steps are PARTIAL (needs DB run). Neon was never used.
+  - To fix: in WSL set `listen_addresses='*'` is not enough while Windows PG17 owns 5432; either stop the `postgresql-x64-17` Windows service, or run WSL Postgres on 5433 and use `DATABASE_URL=postgresql://postgres:postgres@localhost:5433/jjcr_dev`.
+- git status: clean apart from the kit files (committed as the first commit on `session-1`).
+- inputs/: README.md, attendance-import-standard.csv. Session 1 needs no input files (the CSV is for O1, session 5). No item in this session is blocked by inputs.
+
 ## Sessions
 
 - [ ] Session 1: Foundation (B1, B2, B4, B5, W1, W2, W4)
