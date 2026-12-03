@@ -21,7 +21,8 @@ const NAV_BY_ROLE = {
     { to: "/expenses/new", label: "nav.submit_expense", icon: ReceiptPlusIcon, end: true },
     { to: "/reports", label: "nav.reports", icon: BarChartIcon },
     { to: "/audit", label: "nav.activity_log", icon: HistoryIcon },
-    { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon },
+    { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon, end: true },
+    { to: "/hr/payroll-settings", label: "nav.payroll_settings", icon: GearIcon },
   ],
   "Project Manager": [
     { to: "/dashboard/pm", label: "nav.dashboard", icon: GridIcon },
@@ -51,6 +52,7 @@ const NAV_BY_ROLE = {
 
   "HR & Payroll Officer": [
     { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon, end: true },
+    { to: "/hr/payroll-settings", label: "nav.payroll_settings", icon: GearIcon },
     { to: "/audit", label: "nav.activity_log", icon: HistoryIcon },
   ],
 

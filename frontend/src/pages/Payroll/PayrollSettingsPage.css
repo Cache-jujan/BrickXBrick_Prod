@@ -1,0 +1,37 @@
+.ps-page { max-width: 760px; }
+.ps-intro { color: var(--color-ink-soft); margin: var(--space-2) 0 var(--space-5); max-width: 60ch; }
+.ps-card { padding: var(--space-5); margin-bottom: var(--space-4); }
+.ps-group { font-size: var(--text-lg); margin-bottom: var(--space-3); }
+
+/* A row is the label, the box with its unit, and one line of help under both. */
+.ps-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 16rem);
+  column-gap: var(--space-5);
+  row-gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+.ps-group + .ps-row { border-top: 0; }
+.ps-label { font-weight: 600; color: var(--color-ink); }
+.ps-control { display: flex; align-items: center; gap: var(--space-2); }
+.ps-input { width: 100%; min-width: 0; }
+.ps-unit { color: var(--color-ink-soft); font-size: var(--text-sm); white-space: nowrap; }
+.ps-hint { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); color: var(--color-ink-soft); }
+.ps-default { color: var(--color-ink-soft); font-style: italic; }
+.ps-error { color: var(--color-danger); font-weight: 600; }
+
+.ps-bar {
+  position: sticky; bottom: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.ps-status { font-size: var(--text-sm); color: var(--color-ink-soft); min-height: 1.25em; }
+
+@media (max-width: 640px) {
+  .ps-row { grid-template-columns: minmax(0, 1fr); }
+}

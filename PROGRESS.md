@@ -73,6 +73,8 @@ Already chosen in the plan, to be confirmed with the client:
 
 - W2: a rate change must have a typed reason; a rehire must give the new rate; a rate above 100,000 pesos is refused as a typo; the server cannot know about released pay periods until R2, so `backdated` is always false for now.
 
+- W4: ranges the plan did not give: attendance_clock_gap_minutes 1-240, ca_net_floor_pesos 0-100,000, dispute_age_days 1-30, ca_day Monday-Saturday, pay_run_requires_pm_ack warn|block|off, office_paydays days 1-28 or "last" (up to 4). Defaults live in code; a row is written to system_settings only on the first save. The Project Manager can open the page read only (no sidebar link).
+
 (Add any default chosen during the build here.)
 
 ## Cleanup later

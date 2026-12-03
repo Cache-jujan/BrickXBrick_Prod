@@ -33,6 +33,7 @@ const taskRoutes = require("./routes/tasks");
 const ticketRoutes = require("./routes/tickets");
 const reportRoutes = require("./routes/reports");
 const workforceRoutes = require("./routes/workforce");
+const payrollSettingsRoutes = require("./routes/payrollSettings");
 const notificationRoutes = require("./routes/notifications");
 const allocationRoutes = require("./routes/allocations");
 const purchaseOrderRoutes = require("./routes/purchaseOrders");
@@ -106,6 +107,7 @@ app.use("/api/purchase-orders", purchaseOrderRoutes); // Purchaser PO number (th
 app.use("/api/receipts", receiptRoutes);          // F6 OCR receipt scanning
 app.use("/api/sync", syncRoutes);                 // F10 offline sync
 app.use("/api/reports", reportRoutes);            // F11 financial analytics
+app.use("/api/payroll-settings", payrollSettingsRoutes); // W4 payroll limits, editable
 app.use("/api/workforce", workforceRoutes);      // W2 workers: hire, transfer, separate, rates
 
 app.use("/api/notifications", notificationRoutes); // notifications
