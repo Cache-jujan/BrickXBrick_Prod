@@ -16,7 +16,9 @@
 .ps-group + .ps-row { border-top: 0; }
 .ps-label { font-weight: 600; color: var(--color-ink); }
 .ps-control { display: flex; align-items: center; gap: var(--space-2); }
-.ps-input { width: 100%; min-width: 0; }
+.ps-input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+/* Numbers get a short box so the unit beside them has room. */
+.ps-input-int, .ps-input-decimal { width: 6rem; flex: none; }
 .ps-unit { color: var(--color-ink-soft); font-size: var(--text-sm); white-space: nowrap; }
 .ps-hint { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); color: var(--color-ink-soft); }
 .ps-default { color: var(--color-ink-soft); font-style: italic; }

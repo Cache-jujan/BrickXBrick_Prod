@@ -32,19 +32,19 @@ function SettingRow({ s, value, error, disabled, onChange, show }) {
       <label className="ps-label" htmlFor={id}>{t(s.labelKey)}</label>
       <div className="ps-control">
         {s.type === "enum" ? (
-          <select id={id} className={`field-control ps-input ${error ? "field-control-error" : ""}`} value={value} disabled={disabled}
+          <select id={id} className={`field-control ps-input ps-input-${s.type} ${error ? "field-control-error" : ""}`} value={value} disabled={disabled}
             aria-describedby={hintId} onChange={(e) => onChange(e.target.value)}>
             {s.options.map((o) => <option key={o} value={o}>{show(s, o)}</option>)}
           </select>
         ) : (
-          <input id={id} className={`field-control ps-input ${error ? "field-control-error" : ""}`} value={value} disabled={disabled}
+          <input id={id} className={`field-control ps-input ps-input-${s.type} ${error ? "field-control-error" : ""}`} value={value} disabled={disabled}
             inputMode={s.type === "int" ? "numeric" : s.type === "decimal" ? "decimal" : "text"}
             aria-describedby={hintId} aria-invalid={error ? "true" : undefined} onChange={(e) => onChange(e.target.value)} />
         )}
         {unit && <span className="ps-unit">{unit}</span>}
       </div>
       <p className="ps-hint" id={hintId}>
-        {error ? <span className="ps-error">{error}</span> : hint}
+        {error ? <span className="ps-error">{s.type === "paydays" ? t("payrollSettings.paydays_hint") : s.type === "enum" ? t("payrollSettings.invalid_choice") : t("payrollSettings.invalid_range", { min: s.min, max: s.max })}</span> : hint}
         {" "}<span className="ps-default">{t("payrollSettings.default", { value: show(s, s.default) })}</span>
       </p>
     </div>
@@ -95,8 +95,12 @@ export function PayrollSettingsPage() {
       setSaved(true);
     } catch (err) {
       const list = err?.response?.data?.fieldErrors;
-      if (Array.isArray(list)) setFieldErrors(Object.fromEntries(list.map((x) => [x.field, x.message])));
-      setSaveError(extractErrorMessage(err, t("payrollSettings.save_failed")));
+      if (Array.isArray(list)) {
+        setFieldErrors(Object.fromEntries(list.map((x) => [x.field, true])));
+        setSaveError(t("payrollSettings.fix_errors"));
+      } else {
+        setSaveError(extractErrorMessage(err, t("payrollSettings.save_failed")));
+      }
     } finally {
       setSaving(false);
     }
