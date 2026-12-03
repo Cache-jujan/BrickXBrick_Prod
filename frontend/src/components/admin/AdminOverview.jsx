@@ -6,7 +6,7 @@ import { UsersIcon } from "../layout/icons";
 import { useLocale } from "../../i18n/LocaleProvider";
 import "./AdminOverview.css";
 
-const ROLE_ORDER = ["General Manager", "Project Manager", "Site Manager", "Purchaser", "System Administrator"];
+const ROLE_ORDER = ["General Manager", "Project Manager", "Site Manager", "Purchaser", "System Administrator", "HR & Payroll Officer"];
 
 // One summary tile. With `to`, the whole tile is a link and shows a chevron.
 function Tile({ to, tone, icon, label, value, sub }) {

@@ -4,8 +4,14 @@ import { API_URL, setAuthToken } from "@/constants/api";
 import { initDb, kvDelete, kvGet, kvSet } from "@/lib/sync/db";
 import { fetchWithRetry } from "@/lib/retry-fetch";
 import { createTokenRefresher } from "@/lib/sync/token-refresh";
+import { homeRouteForRole, isPhoneRole } from "@/lib/role-routes";
 
-export type MobileRole = "Purchaser" | "Site Manager";
+export type MobileRole =
+  | "Purchaser"
+  | "Site Manager"
+  | "General Manager"
+  | "Project Manager"
+  | "HR & Payroll Officer";
 
 export type MobileUser = {
   id: string;
@@ -148,8 +154,8 @@ export async function login(identifier: string, password: string): Promise<Mobil
     throw new Error(data.error || "Unable to sign in. Check your email or username and your password.");
   }
 
-  if (data.user?.role !== "Purchaser" && data.user?.role !== "Site Manager") {
-    throw new Error("This mobile app is currently available to Purchasers and Site Managers only.");
+  if (!isPhoneRole(data.user?.role)) {
+    throw new Error("This mobile app is not available for your role. Use the web app instead.");
   }
 
   const nextSession: MobileSession = {
@@ -166,7 +172,7 @@ export async function login(identifier: string, password: string): Promise<Mobil
 
 // Where each role lands after sign-in.
 export function homeRouteFor(role: MobileRole) {
-  return role === "Site Manager" ? "/site-manager" : "/(tabs)";
+  return homeRouteForRole(role);
 }
 
 // Where to go right after sign-in: the terms screen first if needed.

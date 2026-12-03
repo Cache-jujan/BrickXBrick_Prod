@@ -41,6 +41,7 @@ const PAGE_LABELS = [
   { test: (p) => p === "/admin/users", trail: ["nav.administration", "nav.user_accounts"] },
   { test: (p) => p === "/admin/vendors", trail: ["nav.administration", "nav.vendor_list"] },
   { test: (p) => p === "/audit", trail: ["nav.record_protection", "nav.activity_log"] },
+  { test: (p) => p === "/hr", trail: ["nav.hr_payroll"] },
   { test: (p) => p === "/notifications", trail: ["nav.notifications"] },
   { test: (p) => p === "/account", trail: ["nav.settings"] },
 ];

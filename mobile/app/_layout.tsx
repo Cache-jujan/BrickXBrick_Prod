@@ -79,6 +79,7 @@ export default function RootLayout() {
               <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="expense" />
+                <Stack.Screen name="manager" />
                 <Stack.Screen name="oauth/callback" />
                 <Stack.Screen name="terms" options={{ gestureEnabled: false }} />
               </Stack>

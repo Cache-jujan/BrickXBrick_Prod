@@ -1,0 +1,14 @@
+.hr-home-card {
+  max-width: 560px;
+  margin-top: var(--space-5);
+  padding: var(--space-6);
+}
+
+.hr-home-title {
+  font-size: var(--text-lg);
+  margin-bottom: var(--space-2);
+}
+
+.hr-home-body {
+  color: var(--color-ink-soft);
+}

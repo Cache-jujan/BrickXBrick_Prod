@@ -36,9 +36,10 @@ function fakeDb({ settings = {}, users = [] } = {}) {
 
 const active = (role, userid) => ({ role, userid, status: "Active" });
 
-test("defaults are the numbers agreed with the adviser: 2, 2, 2, 2 and 3 for Site Manager", async () => {
+test("defaults are the numbers agreed with the adviser: 2 each, 3 for Site Manager, 2 for the HR & Payroll Officer", async () => {
   assert.deepEqual(await loadRoleLimits(fakeDb()), {
     "System Administrator": 2, "General Manager": 2, "Project Manager": 2, "Purchaser": 2, "Site Manager": 3,
+    "HR & Payroll Officer": 2,
   });
   assert.deepEqual(ROLE_LIMIT_DEFAULTS["Site Manager"], 3);
 });
@@ -85,8 +86,9 @@ test("raising the limit makes room again; lowering it below today's count only b
 test("usage lists every role in a fixed order with its count", async () => {
   const usage = await loadRoleUsage(fakeDb({ users: [active("Site Manager", "a"), active("Site Manager", "b")] }));
   assert.deepEqual(usage.roles.map((r) => r.role), [
-    "System Administrator", "General Manager", "Project Manager", "Purchaser", "Site Manager",
+    "System Administrator", "General Manager", "Project Manager", "Purchaser", "Site Manager", "HR & Payroll Officer",
   ]);
+  assert.equal(usage.roles.find((r) => r.role === "HR & Payroll Officer").limit, 2);
   const sm = usage.roles.find((r) => r.role === "Site Manager");
   assert.deepEqual({ active: sm.active, limit: sm.limit, full: sm.full }, { active: 2, limit: 3, full: false });
 });

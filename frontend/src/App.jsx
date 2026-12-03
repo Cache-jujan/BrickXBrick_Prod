@@ -32,6 +32,7 @@ import { SetPasswordPage } from "./pages/Auth/SetPasswordPage";
 import { LegalPage } from "./pages/Legal/LegalPage";
 import { AccountPage } from "./pages/Account/AccountPage";
 import { MobileOnlyPage } from "./pages/MobileOnlyPage";
+import { HRHomePage } from "./pages/HR/HRHomePage";
 import { MilestoneTimelinePreviewPage } from "./pages/Projects/MilestoneTimelinePreviewPage";
 import { LocaleProvider } from "./i18n/LocaleProvider";
 import { ToastProvider } from "./components/ui/Toast";
@@ -244,6 +245,16 @@ export default function App() {
               }
             />
 
+            {/* HR & Payroll area: HR works here day to day, the General Manager can look in. */}
+            <Route
+              path="/hr"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager"]}>
+                  <HRHomePage />
+                </RoleRoute>
+              }
+            />
+
             <Route
               path="/admin/vendors"
               element={
@@ -285,6 +296,7 @@ function RootRedirect() {
     "Site Manager": "/dashboard/sm",
     Purchaser: "/dashboard/purchaser",
     "System Administrator": "/dashboard/admin",
+    "HR & Payroll Officer": "/hr",
   };
   return <Navigate to={dashboards[user.role] || "/login"} replace />;
 }

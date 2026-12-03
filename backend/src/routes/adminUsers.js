@@ -35,7 +35,7 @@ router.use(requireAuth, requireRole("System Administrator"));
 
 const VALID_ROLES = [
   "General Manager", "Project Manager", "Site Manager",
-  "Purchaser", "System Administrator"
+  "Purchaser", "System Administrator", "HR & Payroll Officer"
 ];
 const VALID_STATUSES = ["Active", "Inactive"];
 

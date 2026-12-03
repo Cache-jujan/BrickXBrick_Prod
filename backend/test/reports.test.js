@@ -102,8 +102,8 @@ const PDF_BODY = { projectIds: [P1], from: "2026-10-01", to: "2026-10-31" };
 
 const OK = `/api/reports/summary?projectIds=${P1}&from=2026-10-01&to=2026-10-31`;
 
-test("Project Manager, Site Manager and Purchaser all get 403; General Manager gets 200", async () => {
-  for (const role of ["Project Manager", "Site Manager", "Purchaser"]) {
+test("Project Manager, Site Manager, Purchaser and HR all get 403; General Manager gets 200", async () => {
+  for (const role of ["Project Manager", "Site Manager", "Purchaser", "HR & Payroll Officer"]) {
     state.me = { id: "u2", role };
     assert.equal((await get(OK)).status, 403, role);
   }
@@ -182,7 +182,7 @@ test("PDF: General Manager gets a real PDF attachment and one report_events row"
 });
 
 test("PDF: Project Manager, Site Manager and Purchaser get 403", async () => {
-  for (const role of ["Project Manager", "Site Manager", "Purchaser"]) {
+  for (const role of ["Project Manager", "Site Manager", "Purchaser", "HR & Payroll Officer"]) {
     state.me = { id: "u2", role };
     assert.equal((await post("/api/reports/pdf", PDF_BODY)).status, 403, role);
   }

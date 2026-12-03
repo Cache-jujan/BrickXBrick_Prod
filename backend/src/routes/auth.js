@@ -17,6 +17,7 @@ const ROLE_DASHBOARDS = {
   "Site Manager": "/dashboard/sm",
   "Purchaser": "/dashboard/purchaser",
   "System Administrator": "/dashboard/admin",
+  "HR & Payroll Officer": "/hr",
 };
 
 router.post("/login", async (req, res) => {
