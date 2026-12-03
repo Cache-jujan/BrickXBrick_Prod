@@ -47,13 +47,13 @@ dbTest("users.role CHECK accepts 'HR & Payroll Officer' and still refuses an unk
   try {
     await client.query("BEGIN");
     await client.query(
-      "INSERT INTO users (name, fullname, email, role, status) VALUES ('hr.test', 'HR Test', 'hr.test.role@gmail.com', $1, 'Active')",
+      "INSERT INTO users (name, fullname, email, supabaseUserId, role, status) VALUES ('hr.test', 'HR Test', 'hr.test.role@gmail.com', gen_random_uuid(), $1, 'Active')",
       [HR]
     );
     await client.query("SAVEPOINT bad");
     await assert.rejects(
       client.query(
-        "INSERT INTO users (name, fullname, email, role, status) VALUES ('x.test', 'X Test', 'x.test.role@gmail.com', 'Janitor', 'Active')"
+        "INSERT INTO users (name, fullname, email, supabaseUserId, role, status) VALUES ('x.test', 'X Test', 'x.test.role@gmail.com', gen_random_uuid(), 'Janitor', 'Active')"
       ),
       /users_role_check/
     );
