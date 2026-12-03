@@ -76,4 +76,13 @@ async function crewForProject(client, projectId, date) {
   return r.rows;
 }
 
-module.exports = { rateOn, stintOn, assignmentOn, crewForProject, day };
+// The last day of the newest pay period that was RELEASED for this person, as "YYYY-MM-DD", or null.
+// Payslips do not exist yet (R2 builds them); until that table is there nothing has been released.
+// R2 replaces this body with a query on released payslips, and W2's rate route starts flagging
+// backdated rates without any other change.
+// eslint-disable-next-line no-unused-vars
+async function lastReleasedPeriodEnd(client, workerId) {
+  return null;
+}
+
+module.exports = { rateOn, stintOn, assignmentOn, crewForProject, day, lastReleasedPeriodEnd };

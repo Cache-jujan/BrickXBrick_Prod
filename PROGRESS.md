@@ -71,6 +71,8 @@ Already chosen in the plan, to be confirmed with the client:
 - Office cash advances are approved by the GM.
 - No net-pay floor for cash advance deductions.
 
+- W2: a rate change must have a typed reason; a rehire must give the new rate; a rate above 100,000 pesos is refused as a typo; the server cannot know about released pay periods until R2, so `backdated` is always false for now.
+
 (Add any default chosen during the build here.)
 
 ## Cleanup later

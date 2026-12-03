@@ -7,7 +7,7 @@ import { useLocale } from "../../i18n/LocaleProvider";
 import "./ActivityLogPage.css";
 
 // C6: General Manager and HR & Payroll Officer. Who changed what, across every project. Read only: the trail cannot be edited or deleted.
-const TYPES = ["", "Bom,BomItem,BomSection", "Contract,Payment", "Expense", "Task", "User", "Project", "Setting"];
+const TYPES = ["", "Bom,BomItem,BomSection", "Contract,Payment", "Expense", "Task", "User", "Project", "Setting", "Worker"];
 const TYPE_LABEL = {
   "": "audit.type_all",
   "Bom,BomItem,BomSection": "audit.type_bom",
@@ -17,6 +17,7 @@ const TYPE_LABEL = {
   User: "audit.type_user",
   Project: "audit.type_project",
   Setting: "audit.type_setting",
+  Worker: "audit.type_worker",
 };
 
 export function ActivityLogPage() {
