@@ -75,7 +75,7 @@
 }
 
 /* Toolbar */
-/* Active / Inactive tabs: same look as the Tamper alerts tabs */
+/* Active / Inactive tabs: same look as the other tab bars */
 .users-tabs {
   display: flex;
   gap: var(--space-5);

@@ -3,7 +3,6 @@ import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { listProjects } from "../../api/projectsApi";
 import { listExpenses } from "../../api/expensesApi";
-import { listTamperAlerts, getBlockchainSummary } from "../../api/blockchainApi";
 import { listPendingTickets } from "../../api/ticketsApi";
 import { listEscalatedReviews, listProgressSubmissions } from "../../api/taskProgressApi";
 import { getAttentionMilestones } from "../../api/milestonesApi";
@@ -34,7 +33,7 @@ const RANGES = [3, 6, 12];
 export function DashboardPage() {
   const { user } = useAuth();
 
-  // The System Administrator's dashboard: account and record-protection counts.
+  // The System Administrator's dashboard: account counts.
   if (user.role === "System Administrator") {
     return <AdminDashboardPage />;
   }
@@ -98,7 +97,7 @@ export function buildMonthlySeries(approved, openBudget, monthsBack, now = new D
 function ProjectsOverview({ role, name, userId }) {
   const { t, tv, formatDate } = useLocale();
   const canCreate = role === "General Manager";
-  const canSeeAlerts = role === "General Manager"; // matches backend requireRole on /alerts
+  const isGM = role === "General Manager";
   const isPM = role === "Project Manager";
 
   const [projects, setProjects] = useState([]);
@@ -109,11 +108,7 @@ function ProjectsOverview({ role, name, userId }) {
   const [expensesLoading, setExpensesLoading] = useState(true);
   const [expensesError, setExpensesError] = useState("");
 
-  const [alertCount, setAlertCount] = useState(null);
   const [escalatedCount, setEscalatedCount] = useState(0);
-  const [confirmedCount, setConfirmedCount] = useState(null);
-  const [pendingChainCount, setPendingChainCount] = useState(null);
-  const [tamperedCount, setTamperedCount] = useState(null);
 
   const [range, setRange] = useState(6);
   // Clicking a figure card opens its breakdown (?breakdown=projects|budget|spend),
@@ -150,24 +145,15 @@ function ProjectsOverview({ role, name, userId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once; a language change must not refetch
   }, []);
 
-  useEffect(() => {
-    if (!canSeeAlerts) return;
-    let cancelled = false;
-    listTamperAlerts()
-      .then((data) => { if (!cancelled) setAlertCount(data.length); })
-      .catch(() => { if (!cancelled) setAlertCount(null); });
-    return () => { cancelled = true; };
-  }, [canSeeAlerts]);
-
   // General Manager: tasks the PM flagged 3 times, waiting for a second reviewer.
   useEffect(() => {
-    if (!canSeeAlerts) return undefined;
+    if (!isGM) return undefined;
     let cancelled = false;
     listEscalatedReviews()
       .then((rows) => { if (!cancelled) setEscalatedCount(rows.length); })
       .catch(() => { if (!cancelled) setEscalatedCount(0); });
     return () => { cancelled = true; };
-  }, [canSeeAlerts]);
+  }, [isGM]);
 
   useEffect(() => {
     if (!isPM) return undefined;
@@ -187,21 +173,6 @@ function ProjectsOverview({ role, name, userId }) {
       .finally(() => { if (!cancelled) setAttnLoading(false); });
     return () => { cancelled = true; };
   }, [isPM]);
-
-  useEffect(() => {
-    if (!canSeeAlerts) return;
-    let cancelled = false;
-    getBlockchainSummary()
-      .then((data) => {
-        if (!cancelled) {
-          setConfirmedCount(data.confirmedCount);
-          setPendingChainCount(data.pendingCount);
-          setTamperedCount(data.tamperedCount);
-        }
-      })
-      .catch(() => { if (!cancelled) setConfirmedCount(null); });
-    return () => { cancelled = true; };
-  }, [canSeeAlerts]);
 
   // A Project Manager only manages the projects assigned to them, scope
   // "their" numbers to that, mirroring assertProjectAccess on the backend.
@@ -258,12 +229,6 @@ function ProjectsOverview({ role, name, userId }) {
   const recentExpenses = [...expenses]
     .sort((a, b) => new Date(b.submittedat) - new Date(a.submittedat))
     .slice(0, 5);
-
-  // Latest integrity checks, newest first (F12 keeps lastintegritycheckat).
-  const recentChecks = expenses
-    .filter((e) => e.lastintegritycheckat)
-    .sort((a, b) => new Date(b.lastintegritycheckat) - new Date(a.lastintegritycheckat))
-    .slice(0, 4);
 
   const dataError = projectsError || expensesError;
   const now = new Date();
@@ -449,7 +414,7 @@ function ProjectsOverview({ role, name, userId }) {
             />
           )}
 
-          {canSeeAlerts && escalatedCount > 0 && (
+          {isGM && escalatedCount > 0 && (
             <Kpi
               icon={<LayersIcon />}
               label={t("review.escalated_kpi")}
@@ -460,15 +425,6 @@ function ProjectsOverview({ role, name, userId }) {
             />
           )}
 
-          {canSeeAlerts && (
-            <AuditPanel
-              confirmedCount={confirmedCount}
-              tamperedCount={tamperedCount}
-              alertCount={alertCount}
-              pendingChainCount={pendingChainCount}
-              recentChecks={recentChecks}
-            />
-          )}
         </div>
       </div>
     </div>
@@ -497,8 +453,6 @@ function PesoIcon() { return <svg {...ICON_PROPS}><path d="M8 20V4h5a4 4 0 0 1 0
 function WalletIcon() { return <svg {...ICON_PROPS}><path d="M4 7a2 2 0 0 1 2-2h11v4" /><path d="M4 7v10a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1H6a2 2 0 0 1-2-2Z" /><circle cx="16" cy="14" r="1" /></svg>; }
 function ClipboardIcon() { return <svg {...ICON_PROPS}><rect x="6" y="4" width="12" height="17" rx="2" /><path d="M9 4.5h6M9 11h6M9 15h4" /></svg>; }
 function CalendarIcon() { return <svg {...ICON_PROPS} width="16" height="16"><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 10h16" /></svg>; }
-function ShieldIcon() { return <svg {...ICON_PROPS} width="28" height="28"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>; }
-function AlertIcon() { return <svg {...ICON_PROPS} width="28" height="28"><path d="M12 4 2.5 20h19L12 4Z" /><path d="M12 10v4M12 17.2v.1" /></svg>; }
 
 function ChartIcon() { return <svg {...ICON_PROPS} width="18" height="18"><path d="M5 20V11M12 20V5M19 20v-6" strokeWidth="2.4" /></svg>; }
 function ReceiptIcon() { return <svg {...ICON_PROPS} width="18" height="18"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6M9 16h3" /></svg>; }
@@ -512,72 +466,6 @@ function PanelTitle({ icon, children }) {
       <span className="dash-panel-icon" aria-hidden="true">{icon}</span>
       {children}
     </h2>
-  );
-}
-
-/**
- * Blockchain audit summary (General Manager): a dark card whose headline
- * follows the data. "Secure" only when nothing has changed since approval AND
- * there is no open tamper alert; any alert or changed record turns it red.
- * While the counts are unknown (still loading, or the request failed) it says
- * so instead of guessing.
- */
-function AuditPanel({ confirmedCount, tamperedCount, alertCount, pendingChainCount, recentChecks }) {
-  const { t } = useLocale();
-  const unknown = confirmedCount == null || tamperedCount == null || alertCount == null;
-  const problem = !unknown && (tamperedCount > 0 || alertCount > 0);
-  const tone = unknown ? "unknown" : problem ? "bad" : "good";
-
-  return (
-    <section className="dash-panel dash-audit-panel">
-      <header className="dash-panel-head">
-        <PanelTitle icon={<ShieldIcon />}>{t("dashboard.audit_summary")}</PanelTitle>
-        <Link to="/blockchain/alerts" className="dash-link">{t("nav.tamper_alerts")}</Link>
-      </header>
-
-      <div className={`dash-audit-status dash-audit-${tone}`}>
-        <span className="dash-audit-badge" aria-hidden="true">{problem ? <AlertIcon /> : <ShieldIcon />}</span>
-        <div>
-          <strong>{t(unknown ? "dashboard.audit_unknown" : problem ? "dashboard.audit_bad" : "dashboard.audit_ok")}</strong>
-          <span>{t(unknown ? "dashboard.audit_unknown_sub" : problem ? "dashboard.audit_bad_sub" : "dashboard.audit_ok_sub")}</span>
-        </div>
-      </div>
-
-      <dl className="dash-audit-stats">
-        <div>
-          <dt>{t("dashboard.secured_records")}</dt>
-          <dd>{confirmedCount == null ? "—" : confirmedCount}</dd>
-          <span className={tamperedCount > 0 ? "dash-audit-note-bad" : undefined}>
-            {tamperedCount == null ? "" : tamperedCount === 0 ? t("dashboard.none_changed") : t("dashboard.n_changed", { count: tamperedCount })}
-          </span>
-        </div>
-        <div>
-          <dt>{t("dashboard.open_alerts")}</dt>
-          <dd>{alertCount == null ? "—" : alertCount}</dd>
-          <span className={alertCount > 0 ? "dash-audit-note-bad" : undefined}>
-            {alertCount == null ? "" : alertCount > 0 ? t("dashboard.needs_review") : t("tamper.nothing")}
-          </span>
-        </div>
-      </dl>
-      {pendingChainCount > 0 && (
-        <p className="dash-footnote">{pendingChainCount === 1 ? t("dashboard.chain_waiting_one") : t("dashboard.chain_waiting_other", { count: pendingChainCount })}</p>
-      )}
-
-      <h3 className="dash-subhead">{t("dashboard.recent_checks")}</h3>
-      {recentChecks.length === 0 ? (
-        <p className="dash-empty">{t("dashboard.no_checks")}</p>
-      ) : (
-        <ul className="dash-checks">
-          {recentChecks.map((e) => (
-            <li key={e.expenseid}>
-              <span className={"dash-dot" + (e.blockchainstatus === "TamperDetected" ? " dash-dot-bad" : "")} aria-hidden="true" />
-              <span className="dash-check-name">{e.vendorname} · {PESO.format(e.amount)}</span>
-              <span className="dash-check-time">{timeAgo(e.lastintegritycheckat, t)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
 

@@ -30,7 +30,6 @@ const META: Record<string, Meta> = {
   ScheduleVarianceAlert: { icon: "clock.fill",       bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.schedule_variance" },
   ExpenseRejected:       { icon: "receipt",          bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.expense_rejected" },
   ExpenseApproved:       { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.expense_approved" },
-  TamperAlert:           { icon: "shield.lefthalf.filled", bg: "#FDE8E8", fg: "#9F1239", fallbackKey: "notif.fallback.tamper_alert" },
   TaskAssigned:          { icon: "list.clipboard.fill", bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.task_assigned" },
   TaskAcknowledged:      { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.task_acknowledged" },
   TaskFlagged:           { icon: "xmark.circle.fill",     bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.task_flagged" },
@@ -126,7 +125,7 @@ export function routeForNotification(n: AppNotification, role: "Purchaser" | "Si
     // A finished receipt scan: the Purchaser's Turn In tab lists them; a Site Manager's receipts are on the Receipt tab.
     return (role === "Purchaser" ? "/turn-in" : "/(tabs)") as Href;
   }
-  // Milestone/Project/Expense/TamperAlert: no mobile screen for these yet,
+  // Milestone/Project/Expense: no mobile screen for these yet,
   // mark read only (mirrors the web app's "Unknown -> mark read only").
   return null;
 }

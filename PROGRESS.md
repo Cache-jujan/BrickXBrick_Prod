@@ -78,6 +78,9 @@ Already chosen in the plan, to be confirmed with the client:
 
 (Things left on purpose, e.g. the unused blockchain tables in the database.)
 
+- B2: blockchain tables left in the database and unused: `BlockchainLogs`, `tamper_alerts`, `Expenses.blockchainStatus`, `Expenses.lastIntegrityCheckAt`, `report_events.anchorStatus`; notification types `TamperAlert` and `BlockchainOverdue` still allowed by the CHECK. A later baseline can drop them.
+- B1: Postgres setting name `brickxbrick.allow_audit_edit` (migrations 029, 036) kept because triggers read it.
+
 ## Security findings not fixed
 
 (Medium and Low findings from each session's review.)

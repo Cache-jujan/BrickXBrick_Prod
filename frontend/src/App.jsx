@@ -18,7 +18,6 @@ import { UserManagementPage } from "./pages/Admin/UserManagementPage";
 import { VendorMasterListPage } from "./pages/Admin/VendorMasterListPage";
 import { ActivityLogPage } from "./pages/Admin/ActivityLogPage";
 import { NotAuthorizedPage } from "./pages/NotAuthorizedPage";
-import { TamperAlertsPage } from "./pages/Blockchain/TamperAlertsPage";
 import { ReportsPage } from "./pages/Reports/ReportsPage";
 import { CreateTicketPage } from "./pages/Tickets/CreateTicketPage";
 import { TicketQueuePage } from "./pages/Tickets/TicketQueuePage";
@@ -260,15 +259,6 @@ export default function App() {
               element={
                 <RoleRoute allow={["General Manager"]}>
                   <ReportsPage />
-                </RoleRoute>
-              }
-            />
-
-            <Route
-              path="/blockchain/alerts"
-              element={
-                <RoleRoute allow={["General Manager", "System Administrator"]}>
-                  <TamperAlertsPage />
                 </RoleRoute>
               }
             />

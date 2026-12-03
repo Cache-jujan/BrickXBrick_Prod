@@ -191,7 +191,7 @@ export function TaskDocumentsDialog({ task, canEdit, onClose, onComplete, canEdi
                     {doc.fileName}
                   </button>
                   <span className="task-docs-meta">
-                    {formatSize(doc.sizeBytes)} · {doc.uploadedByName || t("tamper.unknown_user")} · {formatDate(doc.uploadedAt, DATETIME_OPTIONS)}
+                    {formatSize(doc.sizeBytes)} · {doc.uploadedByName || t("common.unknown_user")} · {formatDate(doc.uploadedAt, DATETIME_OPTIONS)}
                   </span>
                 </div>
                 {canEdit && (

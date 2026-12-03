@@ -31,11 +31,7 @@ const receiptRoutes = require("./routes/receipts");
 const syncRoutes = require("./routes/sync");
 const taskRoutes = require("./routes/tasks");
 const ticketRoutes = require("./routes/tickets");
-const blockchainRoutes = require("./routes/blockchain");
 const reportRoutes = require("./routes/reports");
-const { canonicalizeExpenseV2, submitHashWithTimeout } = require("./lib/blockchainService");
-const { flagOverduePending } = require("./lib/blockchainOverdue");
-const { runIntegrityScan } = require("./lib/integrityCheck");
 const notificationRoutes = require("./routes/notifications");
 const allocationRoutes = require("./routes/allocations");
 const purchaseOrderRoutes = require("./routes/purchaseOrders");
@@ -108,7 +104,6 @@ app.use("/api/budget-adjustments", budgetAdjustmentRoutes); // Purchaser asks th
 app.use("/api/purchase-orders", purchaseOrderRoutes); // Purchaser PO number (the PDF is built on the phone)
 app.use("/api/receipts", receiptRoutes);          // F6 OCR receipt scanning
 app.use("/api/sync", syncRoutes);                 // F10 offline sync
-app.use("/api/blockchain", blockchainRoutes);     // F12 audit trail
 app.use("/api/reports", reportRoutes);            // F11 financial analytics
 
 app.use("/api/notifications", notificationRoutes); // notifications
@@ -154,88 +149,11 @@ const PORT = process.env.PORT || 3000;
 // The background timers below are kept here so a SIGTERM can stop them (see the end of this file).
 const timers = [];
 
-// F12: automatically retry approved expenses that are not on the chain yet, every 60s.
-let retryRunning = false;
-async function retryPendingBlockchainWrites() {
-    if (retryRunning) return;
-    retryRunning = true;
-    try {
-        // Only approved expenses that have NEVER been secured. An expense that
-        // already has a chain record is never re-secured: otherwise setting its
-        // status to 'Pending' would write a fresh hash of changed data.
-        // 'None' is included because an approval that was cut off before its chain
-        // write (crash, redeploy) used to stay at 'None' and was never picked up.
-        // The 2 minute wait keeps this away from an approval request that is still
-        // sending its own hash (that call times out after 30 seconds).
-        const pending = await query(
-            `SELECT * FROM Expenses e
-              WHERE e.status = 'Approved' AND e.blockchainStatus IN ('None', 'Pending')
-                AND NOT EXISTS (SELECT 1 FROM BlockchainLogs bl
-                                 WHERE bl.expenseID = e.expenseID AND bl.eventType = 'ExpenseApproved')
-                AND (e.approvedAt IS NULL OR e.approvedAt < NOW() - INTERVAL '2 minutes')
-              ORDER BY e.approvedAt NULLS FIRST
-              LIMIT 20`
-        );
-        for (const expense of pending.rows) {
-            try {
-                // Mark it as waiting so the 72-hour rule and the GM pending count include it.
-                if (expense.blockchainstatus === "None") {
-                    await query(
-                        "UPDATE Expenses SET blockchainStatus = 'Pending' WHERE expenseID = $1 AND blockchainStatus = 'None'",
-                        [expense.expenseid]
-                    );
-                }
-                const hash = canonicalizeExpenseV2(expense);
-                const { txHash, blockNumber, validatorNodeCount } = await submitHashWithTimeout(hash);
-                await query(
-                    `INSERT INTO BlockchainLogs (expenseID, actorID, txHash, blockNumber, eventType, validatorNodeCount, consensusType)
-                     VALUES ($1, $2, $3, $4, 'ExpenseApproved', $5, 'Clique')`,
-                    [expense.expenseid, expense.approvedby || expense.submittedby, txHash, blockNumber, validatorNodeCount]
-                );
-                await query("UPDATE Expenses SET blockchainStatus = 'Confirmed' WHERE expenseID = $1", [expense.expenseid]);
-                console.log(`Retry succeeded for expense ${expense.expenseid}`);
-            } catch (e) {
-                console.log(`Retry still failing for ${expense.expenseid}: ${e.message}`);
-            }
-        }
-        // 72-hour rule: tell the GMs / System Administrators about anything still waiting.
-        await flagOverduePending();
-    } catch (e) {
-        console.error("Retry pass failed:", e.message);
-    } finally {
-        retryRunning = false;
-    }
-}
-timers.push(setInterval(retryPendingBlockchainWrites, 60_000));
-
-// F12: proactively re-check secured expenses against the hash written to
-// the chain at approval, instead of waiting for a GM to click "Verify".
-// Covers EVERY expense with a chain record, whatever its blockchainStatus
-// says, least recently checked first (lib/integrityCheck.js). Mismatches
-// raise an alert (re-created if someone deleted it) and notify every active
-// System Administrator and General Manager.
-let scanRunning = false;
-async function scanForTampering() {
-    if (scanRunning) return;
-    scanRunning = true;
-    try {
-        const counts = await runIntegrityScan();
-        if (counts.mismatch || counts.unreachable) {
-            console.log(`Integrity scan: ${JSON.stringify(counts)}`);
-        }
-    } catch (e) {
-        console.error("Tamper scan pass failed:", e.message);
-    } finally {
-        scanRunning = false;
-    }
-}
-timers.push(setInterval(scanForTampering, 180_000)); // every 3 minutes
-
 // F3/F5: schedule variance is otherwise only recomputed on task-create or
 // PM Acknowledge, so a milestone/task that goes stale with no activity
 // never flips to At Risk/Overdue (D-01) and an overdue task under an
 // on-track milestone never alerts (D-08). Sweep on a timer, same pattern
-// as the tamper scan above.
+// as the other background sweeps.
 let varianceSweepRunning = false;
 async function runScheduleVarianceSweep() {
     if (varianceSweepRunning) return;

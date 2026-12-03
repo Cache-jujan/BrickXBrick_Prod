@@ -198,7 +198,7 @@ export function UserManagementPage() {
                     <th>{t("dashboard.status")}</th>
                     <th>{t("users.last_active")}</th>
                     <th>{t("users.lockout")}</th>
-                    <th aria-label={t("tamper.actions")} />
+                    <th aria-label={t("common.actions")} />
                   </tr>
                 </thead>
                 <tbody>

@@ -102,8 +102,7 @@ main h2 {
 }
 
 /* Shared data tables (users-table is reused by Projects, Expenses, etc.) */
-.users-table th,
-.tamper-table th {
+.users-table th {
   color: var(--color-ink-soft);
   font-size: var(--text-xs);
   font-weight: 650;
@@ -112,24 +111,20 @@ main h2 {
   border-bottom: 1px solid var(--color-border-strong);
 }
 
-.users-table td,
-.tamper-table td {
+.users-table td {
   color: var(--color-ink);
 }
 
-.users-table tbody tr,
-.tamper-table tbody tr {
+.users-table tbody tr {
   transition: background-color var(--duration) var(--ease);
 }
 
-.users-table tbody tr:not([class*="detail"]):hover td,
-.tamper-table tbody tr:hover td {
+.users-table tbody tr:not([class*="detail"]):hover td {
   background: #faf8f4;
 }
 
 /* Money columns line up when right-aligned digits are tabular. */
 .users-table td,
-.tamper-table td,
 .project-detail-fact-value {
   font-variant-numeric: tabular-nums;
 }
@@ -154,24 +149,13 @@ main h2 {
 }
 
 /* Pagination buttons across list pages share one look. */
-.expenses-page-btn,
-.tamper-page-btn {
+.expenses-page-btn {
   box-shadow: none;
 }
 
 /* Inputs: search fields get the same focus ring as form fields. */
 input[type="search"]:focus-visible {
   outline: none;
-}
-
-/* Table headers use sentence case everywhere (some pages had all caps). */
-.tamper-table th {
-  text-transform: none;
-  font-size: var(--text-xs);
-}
-
-.tamper-table td:nth-child(5) {
-  white-space: nowrap;
 }
 
 @media (max-width: 640px) {

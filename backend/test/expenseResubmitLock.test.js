@@ -15,7 +15,6 @@ function stub(relative, exports) {
 
 const db = { calls: [], row: null, updateExpensesRowCount: 1, notifyFails: false };
 let inTransaction = false;
-let chainImpl = async () => ({ txHash: "0xabc", blockNumber: 7, validatorNodeCount: 3 });
 let currentUser = { id: "gm-1", role: "General Manager", name: "gm.general-manager" };
 
 function norm(sql) {
@@ -58,10 +57,6 @@ stub("../src/middleware/auth", { requireAuth: (req, _res, next) => { req.user = 
 stub("../src/lib/receiptStorage", { receiptImageExists: async () => true });
 stub("../src/lib/projectRules", { assertProjectActive: async () => {} });
 stub("../src/lib/screenExpense", { screenExpense: async () => ({ flagTypes: [] }), screenOrFlag: async () => {} });
-stub("../src/lib/blockchainService", {
-  canonicalizeExpenseV2: () => "hash",
-  submitHashWithTimeout: (hash) => chainImpl(hash),
-});
 
 const expensesRouter = require("../src/routes/expenses");
 
@@ -93,13 +88,12 @@ function reset({ user, row, updateExpensesRowCount = 1 } = {}) {
   db.row = row || null;
   db.updateExpensesRowCount = updateExpensesRowCount;
   db.notifyFails = false;
-  chainImpl = async () => ({ txHash: "0xabc", blockNumber: 7, validatorNodeCount: 3 });
   currentUser = user || { id: "gm-1", role: "General Manager", name: "gm.general-manager" };
 }
 
 const expenseRow = (over = {}) => ({
   expenseid: "exp-1", projectid: "project-1", submittedby: "purchaser-1", status: "Pending",
-  vendorname: "Cebu Builders Supply", amount: "500.00", blockchainstatus: "None", ticketid: "ticket-1", ...over,
+  vendorname: "Cebu Builders Supply", amount: "500.00", ticketid: "ticket-1", ...over,
 });
 
 function resubmitBody() {
@@ -117,23 +111,10 @@ function resubmitBody() {
 
 const purchaser = { id: "purchaser-1", role: "Purchaser" };
 
-test("resubmit: an approved expense still waiting for the chain is refused (409) and nothing is saved", async () => {
+test("resubmit: an approved expense is refused (409) and nothing is saved", async () => {
   const server = await startServer();
   try {
-    reset({ user: purchaser, row: expenseRow({ status: "Approved", blockchainstatus: "Pending" }) });
-    const res = await send(server, "PATCH", "/api/expenses/exp-1/resubmit", resubmitBody());
-    assert.equal(res.status, 409, JSON.stringify(res.body));
-    assert.match(res.body.error, /waiting to be written to the blockchain/);
-    assert.equal(callsStartingWith("update expenses").length, 0);
-  } finally {
-    server.close();
-  }
-});
-
-test("resubmit: an approved expense that is already on the chain is refused too", async () => {
-  const server = await startServer();
-  try {
-    reset({ user: purchaser, row: expenseRow({ status: "Approved", blockchainstatus: "Confirmed" }) });
+    reset({ user: purchaser, row: expenseRow({ status: "Approved" }) });
     const res = await send(server, "PATCH", "/api/expenses/exp-1/resubmit", resubmitBody());
     assert.equal(res.status, 409, JSON.stringify(res.body));
     assert.match(res.body.error, /Only a Rejected expense can be resubmitted/);

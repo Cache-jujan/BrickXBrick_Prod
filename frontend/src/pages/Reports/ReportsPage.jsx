@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { anchorReport, downloadReportPdf, getReportSummary, saveBlob } from "../../api/reportsApi";
+import { downloadReportPdf, getReportSummary, saveBlob } from "../../api/reportsApi";
 import { extractErrorMessage } from "../../api/client";
 import { useProjects } from "../../utils/useProjects";
 import { MAX_PROJECTS, defaultReportRange, explainEmpty, spanOfProjects, validateReportFilters } from "../../utils/reportFilters";
@@ -42,8 +42,6 @@ export function ReportsPage() {
   // not whatever is currently typed in the form.
   const [generated, setGenerated] = useState(null);
   const [exporting, setExporting] = useState(false);
-  // After an export: { reportId, anchorStatus: "Confirmed" | "Pending", retrying, retryMessage }
-  const [exportResult, setExportResult] = useState(null);
   const [exportError, setExportError] = useState("");
   // "View breakdown": which tab (and project) the side panel is open on, or null.
   const [breakdown, setBreakdown] = useState(null);
@@ -116,7 +114,6 @@ export function ReportsPage() {
 
     setSubmitting(true);
     setError("");
-    setExportResult(null);
     setExportError("");
     try {
       setSummary(await getReportSummary(filters));
@@ -140,48 +137,18 @@ export function ReportsPage() {
   }, [problems.length, error, fieldErrors]);
 
   // The server recomputes the figures and draws the PDF's charts itself.
-  // The PDF comes back at once with "Pending" in its footer; securing it on the
-  // blockchain (which can take up to 30 seconds) is a second request made right
-  // after the download, so nobody waits for the chain before the file arrives.
   async function exportPdf() {
     if (!generated) return;
     setExporting(true);
     setExportError("");
-    setExportResult(null);
-    let reportId = null;
     try {
       const result = await downloadReportPdf(generated);
       saveBlob(result.blob, result.filename);
-      reportId = result.reportId;
-      setExportResult({ reportId, anchorStatus: result.anchorStatus, retrying: Boolean(reportId), retryMessage: "" });
     } catch (err) {
       setExportError(extractErrorMessage(err, t("errors.export_failed")));
     } finally {
       setExporting(false);
     }
-    if (reportId) await secureReport(reportId);
-  }
-
-  // Ask the server to put the stored report's hash on the blockchain. It never
-  // makes a new PDF; the PDF already downloaded.
-  async function secureReport(reportId) {
-    try {
-      const result = await anchorReport(reportId);
-      setExportResult((r) => ({
-        ...r,
-        retrying: false,
-        anchorStatus: result.anchorStatus,
-        retryMessage: result.anchorStatus === "Confirmed" ? "" : t("rep.anchor_unavailable"),
-      }));
-    } catch (err) {
-      setExportResult((r) => ({ ...r, retrying: false, retryMessage: extractErrorMessage(err, t("errors.anchor_failed")) }));
-    }
-  }
-
-  // The "Try again" button: same call, for when the network was unavailable.
-  async function retryAnchor() {
-    setExportResult((r) => ({ ...r, retrying: true, retryMessage: "" }));
-    await secureReport(exportResult.reportId);
   }
 
   return (
@@ -361,33 +328,6 @@ export function ReportsPage() {
           )}
 
           {exportError && <Banner tone="error" title={exportError} />}
-
-          {exportResult && exportResult.anchorStatus === "Confirmed" && (
-            <Banner tone="success" title={t("rep.secured_title")}>
-              {t("rep.secured_body")}
-            </Banner>
-          )}
-
-          {exportResult && exportResult.anchorStatus !== "Confirmed" && exportResult.retrying && !exportResult.retryMessage && (
-            <Banner tone="info" title={t("rep.securing_title")}>
-              {t("rep.securing_body")}
-            </Banner>
-          )}
-
-          {exportResult && exportResult.anchorStatus !== "Confirmed" && !(exportResult.retrying && !exportResult.retryMessage) && (
-            <Banner
-              tone="warning"
-              title={t("rep.pending_title")}
-              action={
-                <Button variant="secondary" onClick={retryAnchor} disabled={exportResult.retrying}>
-                  {exportResult.retrying ? t("rep.trying") : t("common.try_again")}
-                </Button>
-              }
-            >
-              <p>{t("rep.pending_body")}</p>
-              {exportResult.retryMessage && <p>{exportResult.retryMessage}</p>}
-            </Banner>
-          )}
         </section>
       )}
 

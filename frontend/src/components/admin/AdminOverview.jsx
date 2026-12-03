@@ -1,14 +1,12 @@
 import { Link } from "react-router-dom";
 import { Card } from "../ui/Card";
-import { AlertCircleIcon, ClockIcon } from "../ui/icons";
+import { AlertCircleIcon } from "../ui/icons";
 import { AccountIcon, ArrowRightIcon } from "../legal/LegalIcons";
-import { BellIcon, UsersIcon } from "../layout/icons";
-import { PESO_EXACT } from "../../utils/plainLanguage";
+import { UsersIcon } from "../layout/icons";
 import { useLocale } from "../../i18n/LocaleProvider";
 import "./AdminOverview.css";
 
 const ROLE_ORDER = ["General Manager", "Project Manager", "Site Manager", "Purchaser", "System Administrator"];
-const SHOWN_ALERTS = 4;
 
 // One summary tile. With `to`, the whole tile is a link and shows a chevron.
 function Tile({ to, tone, icon, label, value, sub }) {
@@ -31,15 +29,12 @@ function Tile({ to, tone, icon, label, value, sub }) {
   );
 }
 
-// What the System Administrator should see first: who can sign in, who is
-// locked out, and whether the tamper-proof records need attention. Below the
-// numbers, the open alerts themselves and the accounts by role.
-// `alerts` is the list of open tamper alerts (may be empty or missing).
-export function AdminOverview({ overview, alerts = [] }) {
-  const { t, formatDate } = useLocale();
+// What the System Administrator should see first: who can sign in and who is
+// locked out. Below the numbers, what needs attention and the accounts by role.
+export function AdminOverview({ overview }) {
+  const { t } = useLocale();
   const o = overview;
-  const shown = alerts.slice(0, SHOWN_ALERTS);
-  const nothingToDo = alerts.length === 0 && o.locked === 0 && o.openTamperAlerts === 0 && o.overdueBlockchain === 0;
+  const nothingToDo = o.locked === 0;
   const roles = ROLE_ORDER.filter((r) => o.byRole?.[r]);
 
   return (
@@ -60,66 +55,20 @@ export function AdminOverview({ overview, alerts = [] }) {
           value={o.locked}
           sub={o.locked > 0 ? t("admin_overview.locked_sub") : t("admin_overview.none_locked")}
         />
-        <Tile
-          to="/blockchain/alerts"
-          tone={o.openTamperAlerts > 0 ? "danger" : ""}
-          icon={<BellIcon />}
-          label={t("admin_overview.alerts")}
-          value={o.openTamperAlerts}
-          sub={t("admin_overview.alerts_sub")}
-        />
-        <Tile
-          tone={o.overdueBlockchain > 0 ? "warn" : ""}
-          icon={<ClockIcon size={19} />}
-          label={t("admin_overview.overdue")}
-          value={o.overdueBlockchain}
-          sub={t("admin_overview.overdue_sub", { count: o.pendingBlockchain })}
-        />
       </div>
 
       <div className="ao-split">
-        <Card className={`ao-panel ${alerts.length > 0 ? "ao-panel-alert" : ""}`}>
+        <Card className="ao-panel">
           <div className="ao-panel-head">
             <span className="ao-icon ao-icon-sm" aria-hidden="true"><AlertCircleIcon size={18} /></span>
             <h2 className="ao-panel-title">{t("admin_overview.attention_title")}</h2>
-            {o.openTamperAlerts > 0 && (
-              <Link className="ao-head-link" to="/blockchain/alerts">
-                {t("admin_overview.view_all_alerts", { count: o.openTamperAlerts })} <ArrowRightIcon size={14} />
-              </Link>
-            )}
           </div>
           {nothingToDo ? (
             <p className="ao-clear">{t("admin_overview.attention_none")}</p>
           ) : (
-            <>
-              {o.locked > 0 && (
-                <Link className="ao-line" to="/admin/users">
-                  {t("admin_overview.locked_line", { count: o.locked })}
-                </Link>
-              )}
-              {o.overdueBlockchain > 0 && (
-                <p className="ao-line ao-line-static">{t("admin_overview.overdue_line", { count: o.overdueBlockchain })}</p>
-              )}
-              {shown.length > 0 && (
-                <ul className="ao-list">
-                  {shown.map((a) => (
-                    <li key={a.alertid}>
-                      <Link className="ao-row" to="/blockchain/alerts">
-                        <span className="ao-row-main">
-                          <strong>{a.vendorname}</strong>
-                          <span className="ao-row-sub">
-                            {[a.projectname, t("admin_overview.found_on", { date: formatDate(a.detectedat, { dateStyle: "medium" }) })]
-                              .filter(Boolean)
-                              .join(" \u00b7 ")}
-                          </span>
-                        </span>
-                        <span className="ao-row-amount">{PESO_EXACT.format(a.amount)}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
+            <Link className="ao-line" to="/admin/users">
+              {t("admin_overview.locked_line", { count: o.locked })}
+            </Link>
           )}
         </Card>
 

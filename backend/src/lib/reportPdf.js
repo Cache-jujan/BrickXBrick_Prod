@@ -161,15 +161,14 @@ function monthBar(projects, index, maxTotal) {
 
 /**
  * summary:  the object from buildSummary()
- * options:  { reportId, payloadHash, anchor, generatedByName }
- *            anchor is { status: "Pending" | "Confirmed", txHash?, blockNumber? }
+ * options:  { reportId, generatedByName }
  *
  * The charts are drawn here as shapes (not a picture from the browser), so they
  * are sharp at any zoom, long project names wrap instead of being cut off, and
  * the PDF looks the same whatever screen it was exported from.
  */
 function buildReportDocDefinition(summary, options) {
-  const { reportId, payloadHash, anchor, generatedByName } = options;
+  const { reportId, generatedByName } = options;
   const names = summary.projects.map((p) => p.name).join(", ");
   const single = summary.projects.length === 1;
   const t = summary.totals;
@@ -477,13 +476,6 @@ function buildReportDocDefinition(summary, options) {
       color: COLOR.soft,
       stack: [
         { text: `Report ID: ${reportId}` },
-        { text: `Report hash (SHA-256): ${payloadHash}` },
-        {
-          text:
-            anchor.status === "Confirmed"
-              ? `Blockchain anchor: Confirmed (tx ${anchor.txHash}, block ${anchor.blockNumber})`
-              : "Blockchain anchor: Pending (it is secured on the blockchain right after this download; the Reports page shows when it is Confirmed)",
-        },
         { text: `Page ${page} of ${pages}`, alignment: "right" },
       ],
     }),

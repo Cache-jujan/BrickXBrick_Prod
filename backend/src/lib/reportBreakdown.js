@@ -9,7 +9,7 @@
 //   - work done = the average of the project's milestone completion %.
 //   - excluded = expenses in the period that are still Pending, or carry an
 //     unresolved fraud flag (the same rule as the "figures may change" banner).
-// Read-only: nothing is written, and the blockchain is not touched.
+// Read-only: nothing is written.
 
 const { manilaToday } = require("./bomRules");
 

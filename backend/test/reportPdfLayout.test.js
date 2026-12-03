@@ -15,7 +15,7 @@ const make = (projects, extra = {}) => ({
   generatedAt: "2026-10-21T00:00:00.000Z", period: { from: "2026-09-15", to: "2026-10-21" }, empty: false, watchGapPoints: 10,
   months: ["2026-09", "2026-10"], projects, totals, warnings: { pendingExpenses: 0, fraudFlaggedExpenses: 0 }, ...extra,
 });
-const options = { reportId: "r1", payloadHash: "h", anchor: { status: "Pending" }, generatedByName: "Tester" };
+const options = { reportId: "r1", generatedByName: "Tester" };
 
 const tables = (doc) => doc.content.filter((c) => c.table);
 const mainTable = (doc) => tables(doc).find((c) => c.table.body[0].length === 8).table.body;

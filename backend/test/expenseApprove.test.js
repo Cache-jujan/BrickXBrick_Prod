@@ -1,5 +1,4 @@
-// Approving an expense marks its chain write as Pending in the same transaction,
-// so a crash before the chain write can't leave it at 'None'.
+// Approving an expense: the approval and its side effects share one transaction.
 // The routes run for real. Only the database, auth and side services are replaced.
 
 const test = require("node:test");
@@ -15,7 +14,6 @@ function stub(relative, exports) {
 
 const db = { calls: [], row: null, updateExpensesRowCount: 1 };
 let inTransaction = false;
-let chainImpl = async () => ({ txHash: "0xabc", blockNumber: 7, validatorNodeCount: 3 });
 let currentUser = { id: "gm-1", role: "General Manager", name: "gm.general-manager" };
 
 function norm(sql) {
@@ -52,10 +50,6 @@ stub("../src/middleware/auth", { requireAuth: (req, _res, next) => { req.user = 
 stub("../src/lib/receiptStorage", { receiptImageExists: async () => true });
 stub("../src/lib/projectRules", { assertProjectActive: async () => {} });
 stub("../src/lib/screenExpense", { screenExpense: async () => ({ flagTypes: [] }), screenOrFlag: async () => {} });
-stub("../src/lib/blockchainService", {
-  canonicalizeExpenseV2: () => "hash",
-  submitHashWithTimeout: (hash) => chainImpl(hash),
-});
 
 const expensesRouter = require("../src/routes/expenses");
 
@@ -86,57 +80,26 @@ function reset({ user, row, updateExpensesRowCount = 1 } = {}) {
   db.calls.length = 0;
   db.row = row || null;
   db.updateExpensesRowCount = updateExpensesRowCount;
-  chainImpl = async () => ({ txHash: "0xabc", blockNumber: 7, validatorNodeCount: 3 });
   currentUser = user || { id: "gm-1", role: "General Manager", name: "gm.general-manager" };
 }
 
 const expenseRow = (over = {}) => ({
   expenseid: "exp-1", projectid: "project-1", submittedby: "purchaser-1", status: "Pending",
-  vendorname: "Cebu Builders Supply", amount: "500.00", blockchainstatus: "None", ticketid: "ticket-1", ...over,
+  vendorname: "Cebu Builders Supply", amount: "500.00", ticketid: "ticket-1", ...over,
 });
 
-test("approve: the approval UPDATE sets blockchainStatus = 'Pending' inside the transaction", async () => {
+test("approve: the approval UPDATE runs inside the transaction and the answer is 200", async () => {
   const server = await startServer();
   try {
     reset({ row: expenseRow() });
     const res = await send(server, "PATCH", "/api/expenses/exp-1/approve");
     assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { status: "Approved" });
     const [approval] = callsStartingWith("update expenses set status = 'approved'");
     assert.ok(approval, "the approval UPDATE ran");
-    assert.match(norm(approval.sql), /blockchainstatus = 'pending'/);
+    assert.doesNotMatch(norm(approval.sql), /blockchain/);
     assert.equal(approval.inTransaction, true, "same transaction as the approval, not a later statement");
-  } finally {
-    server.close();
-  }
-});
-
-test("approve: chain down gives 202 and nothing marks it Confirmed", async () => {
-  const server = await startServer();
-  const realError = console.error;
-  console.error = () => {};
-  try {
-    reset({ row: expenseRow() });
-    chainImpl = async () => { throw new Error("TIMEOUT"); };
-    const res = await send(server, "PATCH", "/api/expenses/exp-1/approve");
-    assert.equal(res.status, 202, JSON.stringify(res.body));
-    assert.equal(res.body.blockchain, null);
-    assert.equal(callsStartingWith("insert into blockchainlogs").length, 0);
-    assert.ok(!db.calls.some((c) => /blockchainstatus = 'confirmed'/.test(norm(c.sql))));
-  } finally {
-    console.error = realError;
-    server.close();
-  }
-});
-
-test("approve: chain up gives 200, a chain record, then Confirmed", async () => {
-  const server = await startServer();
-  try {
-    reset({ row: expenseRow() });
-    const res = await send(server, "PATCH", "/api/expenses/exp-1/approve");
-    assert.equal(res.status, 200, JSON.stringify(res.body));
-    assert.equal(res.body.blockchain.txHash, "0xabc");
-    assert.equal(callsStartingWith("insert into blockchainlogs").length, 1);
-    assert.ok(db.calls.some((c) => /blockchainstatus = 'confirmed'/.test(norm(c.sql))));
+    assert.equal(db.calls.filter((c) => /blockchain/.test(norm(c.sql))).length, 0, "nothing touches the chain tables");
   } finally {
     server.close();
   }

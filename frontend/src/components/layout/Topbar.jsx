@@ -10,7 +10,6 @@ import {
   markAllNotificationsRead,
 } from "../../api/notificationsApi";
 import { subscribeNotificationsRefresh } from "../../utils/notificationSync";
-import { humanizeNotification } from "../../utils/plainLanguage";
 import { metaFor, relativeTime, groupByDay, routeForNotification, notificationText } from "../../utils/notificationMeta";
 import { useLocale } from "../../i18n/LocaleProvider";
 import { LanguageToggle } from "../../i18n/LanguageToggle";
@@ -42,7 +41,6 @@ const PAGE_LABELS = [
   { test: (p) => p === "/admin/users", trail: ["nav.administration", "nav.user_accounts"] },
   { test: (p) => p === "/admin/vendors", trail: ["nav.administration", "nav.vendor_list"] },
   { test: (p) => p === "/audit", trail: ["nav.record_protection", "nav.activity_log"] },
-  { test: (p) => p === "/blockchain/alerts", trail: ["nav.record_protection", "nav.tamper_alerts"] },
   { test: (p) => p === "/notifications", trail: ["nav.notifications"] },
   { test: (p) => p === "/account", trail: ["nav.settings"] },
 ];
@@ -255,7 +253,7 @@ export function Topbar({ onMenuClick }) {
                                   <Icon />
                                 </span>
                                 <span className="topbar-notif-body">
-                                  <p className="topbar-notif-message">{notificationText(n, t, humanizeNotification)}</p>
+                                  <p className="topbar-notif-message">{notificationText(n, t)}</p>
                                   <p className="topbar-notif-time">{relativeTime(n.createdat, t, formatDate)}</p>
                                 </span>
                                 {!n.isread && <span className="topbar-notif-dot" aria-hidden="true" />}

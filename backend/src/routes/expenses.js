@@ -22,7 +22,6 @@ function cleanSubmitNote(value) {
 }
 const { assertProjectNotTerminated } = require("../lib/projectHold");
 const { screenOrFlag } = require("../lib/screenExpense");
-const { canonicalizeExpenseV2, submitHashWithTimeout } = require("../lib/blockchainService");
 const { LIMITS, text, amount: cleanAmount } = require("../lib/inputRules");
 const { recordAudit } = require("../lib/audit");
 
@@ -454,11 +453,8 @@ router.get("/:id", async (req, res, next) => {
 });
 
 /**
- * Approve a Pending expense as its project's PM or a GM, atomically resolving flags.
- * blockchainStatus becomes Pending in the same transaction as the approval, so a
- * crash before the chain write still leaves the expense for the retry in server.js.
- * Then submit its SHA-256 hash to the Geth PoA cluster and log the confirmed
- * transaction. Insufficient nodes leave blockchainStatus Pending for retry.
+ * Approve a Pending expense as its project's PM or a GM, atomically resolving flags
+ * and notifying the submitter.
  */
 router.patch("/:id/approve", requireRole("Project Manager", "General Manager"), async (req, res, next) => {
     try {
@@ -483,7 +479,7 @@ router.patch("/:id/approve", requireRole("Project Manager", "General Manager"), 
         /** Atomically approve a Pending expense and its flags and tell its submitter; throw 409 if already reviewed. */
         await withTransaction(async (client) => {
             const claimed = await client.query(
-                "UPDATE Expenses SET status = 'Approved', approvedBy = $1, approvedAt = NOW(), blockchainStatus = 'Pending' WHERE expenseID = $2 AND status = 'Pending'",
+                "UPDATE Expenses SET status = 'Approved', approvedBy = $1, approvedAt = NOW() WHERE expenseID = $2 AND status = 'Pending'",
                 [req.user.id, req.params.id]
             );
             if (claimed.rowCount === 0) {
@@ -516,32 +512,7 @@ router.patch("/:id/approve", requireRole("Project Manager", "General Manager"), 
             }
         });
 
-        // Read the row again so the fingerprint includes who approved it.
-        const approved = await query("SELECT * FROM Expenses WHERE expenseID = $1", [req.params.id]);
-        const hash = canonicalizeExpenseV2(approved.rows[0]);
-
-        try {
-            const { txHash, blockNumber, validatorNodeCount } =
-                await submitHashWithTimeout(hash);
-
-            await query(
-                `INSERT INTO BlockchainLogs
-                   (expenseID, actorID, txHash, blockNumber, eventType, validatorNodeCount, consensusType)
-                 VALUES ($1, $2, $3, $4, 'ExpenseApproved', $5, 'Clique')`,
-                [req.params.id, req.user.id, txHash, blockNumber, validatorNodeCount]
-            );
-            await query("UPDATE Expenses SET blockchainStatus = 'Confirmed' WHERE expenseID = $1", [req.params.id]);
-
-            res.json({ status: "Approved", blockchain: { txHash, blockNumber, validatorNodeCount } });
-        } catch (chainErr) {
-            console.error("Blockchain submission deferred:", chainErr.message);
-            await query("UPDATE Expenses SET blockchainStatus = 'Pending' WHERE expenseID = $1", [req.params.id]);
-            res.status(202).json({
-                status: "Approved",
-                blockchain: null,
-                warning: "Blockchain submission deferred — insufficient validator nodes online. Will retry automatically.",
-            });
-        }
+        res.json({ status: "Approved" });
     } catch (err) {
         next(err);
     }
@@ -549,7 +520,7 @@ router.patch("/:id/approve", requireRole("Project Manager", "General Manager"), 
 
 /**
  * Reject a Pending expense as its project's PM or a GM, requiring a body reason.
- * Resolve flags and notify the submitter in the same transaction; no blockchain write.
+ * Resolve flags and notify the submitter in the same transaction.
  */
 router.patch("/:id/reject", requireRole("Project Manager", "General Manager"), async (req, res, next) => {
     try {
@@ -624,17 +595,9 @@ router.patch("/:id/resubmit", requireRole("Purchaser"), async (req, res, next) =
             throw httpError(404, "Expense not found");
         }
         await assertProjectNotTerminated(query, { projectId: existing.rows[0].projectid });
-        // An approved expense is locked. While its chain write is still Pending, the retry
-        // hashes whatever the row holds at that moment, so an edit now would be anchored
-        // as if it were the approved version.
+        // An approved expense is locked.
         if (existing.rows[0].status === "Approved") {
-            const waiting = existing.rows[0].blockchainstatus === "Pending";
-            throw httpError(
-                409,
-                waiting
-                    ? "Only a Rejected expense can be resubmitted. This one is approved and waiting to be written to the blockchain, so it can't be edited."
-                    : "Only a Rejected expense can be resubmitted. This one is already approved, so it can't be edited."
-            );
+            throw httpError(409, "Only a Rejected expense can be resubmitted. This one is already approved, so it can't be edited.");
         }
         if (existing.rows[0].status !== "Rejected") {
             throw httpError(409, "Only a Rejected expense can be resubmitted");

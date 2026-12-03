@@ -70,7 +70,6 @@ stub("../src/lib/screenExpense", {
   screenExpense: fakeScreen,
   screenOrFlag: (id) => realScreenModule.screenOrFlag(id, { screen: fakeScreen }),
 });
-stub("../src/lib/blockchainService", { canonicalizeExpenseV2: () => "hash", submitHashWithTimeout: async () => ({}) });
 
 const expensesRouter = require("../src/routes/expenses");
 

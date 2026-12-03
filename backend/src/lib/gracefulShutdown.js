@@ -2,10 +2,10 @@
 //
 // Cloud Run sends SIGTERM on every redeploy and scale-down, then kills the
 // container about 10 seconds later. Without a handler Node dies at once, and
-// an expense approval cut off halfway is how a chain write goes missing.
+// a request cut off halfway is how a half-finished write is left behind.
 //
 // On the first signal this:
-//   1. stops the background timers (chain retry, tamper scan, schedule sweep)
+//   1. stops the background timers (schedule sweep, account archive)
 //   2. stops accepting new requests and lets the ones in progress finish
 //      (idle keep-alive connections are closed so they do not hold things up)
 //   3. waits for a background pass that is already running to end
