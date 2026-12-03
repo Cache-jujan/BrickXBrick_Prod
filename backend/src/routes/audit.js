@@ -1,7 +1,7 @@
 // audit.js (routes): read the audit trail (table audit_events, see lib/audit.js). Read-only.
 //
 //   GET /api/projects/:projectId/audit   the General Manager and the project's own Project Manager
-//   GET /api/audit                       the General Manager: every project, with a project filter
+//   GET /api/audit                       the General Manager and the HR & Payroll Officer (read-only): everything, with a project filter
 //
 // Filters: entityType (one or several, comma-separated), from, to (YYYY-MM-DD, Philippine days),
 // limit (default 100, at most 500), offset. Newest first.
@@ -14,10 +14,11 @@ const { isUUID } = require("../lib/uuid");
 const { GENERIC_ERROR_MESSAGE } = require("../lib/errorMessages");
 
 const GM = "General Manager";
+const HR = "HR & Payroll Officer";
 const PM = "Project Manager";
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
-const ENTITY_TYPES = ["Bom", "BomItem", "BomSection", "Contract", "Payment", "Expense", "Task", "User", "Project"];
+const ENTITY_TYPES = ["Bom", "BomItem", "BomSection", "Contract", "Payment", "Expense", "Task", "User", "Project", "Setting"];
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Turn the query string into a SQL filter: { where, params }. Throws 400 on a bad value. */
@@ -116,10 +117,10 @@ projectRouter.get("/", requireRole(GM, PM), async (req, res) => {
   }
 });
 
-// Everything, for the General Manager's Activity Log.
+// Everything, for the Activity Log of the General Manager and the HR & Payroll Officer (read-only).
 const allRouter = express.Router();
 allRouter.use(requireAuth);
-allRouter.get("/", requireRole(GM), async (req, res) => {
+allRouter.get("/", requireRole(GM, HR), async (req, res) => {
   try {
     res.json(await readEvents(filtersFrom(req.query), pageFrom(req.query)));
   } catch (err) {

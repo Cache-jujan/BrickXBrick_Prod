@@ -50,7 +50,8 @@ const NAV_BY_ROLE = {
 ],
 
   "HR & Payroll Officer": [
-    { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon },
+    { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon, end: true },
+    { to: "/audit", label: "nav.activity_log", icon: HistoryIcon },
   ],
 
   "System Administrator": [

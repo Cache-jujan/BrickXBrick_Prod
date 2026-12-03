@@ -31,6 +31,7 @@ const {
   notifyProject,
   validateLimits,
   saveLimits,
+  LIMIT_KEYS,
   projectListScope,
   hideBudgetFrom,
 } = require("../lib/projectRules");
@@ -44,6 +45,7 @@ const { closeOpenTicketsForProject } = require("../lib/projectClosure");
 const { LIMITS, InputError, text, amount } = require("../lib/inputRules");
 const { GENERIC_ERROR_MESSAGE } = require("../lib/errorMessages");
 const { recordAudit, recordAudits } = require("../lib/audit");
+const { saveSettingsWithAudit } = require("../lib/settingsAudit");
 const { projectChangeEvents, statusChangeEvent, managerChangeEvent } = require("../lib/projectAudit");
 
 const router = express.Router();
@@ -421,7 +423,9 @@ router.get("/settings/limits", requireRole("General Manager"), async (req, res) 
 router.patch("/settings/limits", requireRole("General Manager"), async (req, res) => {
   try {
     const limits = validateLimits(req.body);
-    await saveLimits(query, limits);
+    await withTransaction((client) =>
+      saveSettingsWithAudit(client, req.user, Object.keys(limits).map((k) => LIMIT_KEYS[k]), (c) => saveLimits((sql, params) => c.query(sql, params), limits))
+    );
     const settings = await loadProjectSettings(query);
     res.json({ pm: settings.pmMaxOpenProjects, sm: settings.smMaxOpenProjects });
   } catch (err) {

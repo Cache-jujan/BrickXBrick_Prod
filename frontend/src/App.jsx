@@ -145,11 +145,11 @@ export default function App() {
                 </RoleRoute>
               }
             />
-            {/* C6: who changed what, across every project. GM only; the trail is read only. */}
+            {/* C6: who changed what, across every project. GM and HR; the trail is read only. */}
             <Route
               path="/audit"
               element={
-                <RoleRoute allow={["General Manager"]}>
+                <RoleRoute allow={["General Manager", "HR & Payroll Officer"]}>
                   <ActivityLogPage />
                 </RoleRoute>
               }
