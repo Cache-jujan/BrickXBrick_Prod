@@ -24,7 +24,7 @@ Skipped in the 5-session build: B3 (fresh baseline schema). Not a coding item: R
 | Item | Status | Commit | Manual test | Notes |
 | --- | --- | --- | --- | --- |
 | B1 | DONE | d71f35d | Open the web app: title and login say JJC-R; run the phone build config and see package com.jjcr.hr. | Files: mobile/app.config.js, README.md, frontend/backend/shared text, env examples, ci.yaml, docker-compose. Left on purpose: migration setting name brickxbrick.allow_audit_edit, docs/test-evidence. Plan: docs/plans/B1.md. Backend 1060, mobile 206 tests green; web builds; i18n OK. |
-| B2 | | | | |
+| B2 | DONE | 31795b6 | Approve an expense and download a report PDF (needs the local DB, not run here: covered by mocked route tests). Sidebar has no Tamper alerts; GM dashboard has no audit card. | Files: backend server.js/expenses/reports/legal/adminOverview, frontend sidebar/dashboards/expenses/project/reports, i18n, blockchain/ deleted. Backend 1005, mobile 206 tests green; web builds, lint and i18n OK. Plan: docs/plans/B2.md. Not run against a database. |
 | B4 | | | | |
 | B5 | | | | |
 | W1 | | | | |
