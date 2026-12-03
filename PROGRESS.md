@@ -23,7 +23,7 @@ Skipped in the 5-session build: B3 (fresh baseline schema). Not a coding item: R
 
 | Item | Status | Commit | Manual test | Notes |
 | --- | --- | --- | --- | --- |
-| B1 | | | | |
+| B1 | DONE | d71f35d | Open the web app: title and login say JJC-R; run the phone build config and see package com.jjcr.hr. | Files: mobile/app.config.js, README.md, frontend/backend/shared text, env examples, ci.yaml, docker-compose. Left on purpose: migration setting name brickxbrick.allow_audit_edit, docs/test-evidence. Plan: docs/plans/B1.md. Backend 1060, mobile 206 tests green; web builds; i18n OK. |
 | B2 | | | | |
 | B4 | | | | |
 | B5 | | | | |
