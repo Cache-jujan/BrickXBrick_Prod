@@ -4,6 +4,7 @@ import { getVisitGrid, getProjectVisits, reviewVisit } from "../../api/visitsApi
 import { extractErrorMessage } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useLocale } from "../../i18n/LocaleProvider";
+import { canOpenProjectPage, projectPath } from "../../utils/projectLinks";
 import { Banner } from "../../components/ui/Banner";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -241,6 +242,12 @@ export function AttendanceGridPage() {
           <input type="checkbox" checked={onlyFlagged} onChange={(e) => setParam("flagged", e.target.checked ? "1" : "")} />
           {t("att.only_flagged")}
         </label>
+        {projectFilter && (
+          <span className="att-filter-chip">
+            {t("att.showing_site", { name: grid?.projects.find((p) => p.projectId === projectFilter)?.name || "…" })}
+            <Button variant="ghost" onClick={() => setParam("project", "")}>{t("att.show_all_sites")}</Button>
+          </span>
+        )}
       </div>
 
       <p className="att-legend" aria-label={t("att.legend")}>
@@ -269,7 +276,12 @@ export function AttendanceGridPage() {
               <tbody>
                 {rows.map((p) => (
                   <tr key={p.projectId}>
-                    <td className="att-site"><Link to={`/projects/${p.projectId}`}>{p.name}</Link></td>
+                    <td className="att-site">
+                      {canOpenProjectPage(user.role)
+                        ? <Link to={projectPath(user.role, p.projectId)}>{p.name}</Link>
+                        // HR cannot open the project page: the name filters this grid to the site, like the project page's "open the grid" link.
+                        : <button type="button" className="att-site-filter" onClick={() => setParam("project", p.projectId)} aria-label={t("att.filter_site", { name: p.name })}>{p.name}</button>}
+                    </td>
                     {days.map((d) => {
                       const sheets = (p.cells[d] || []).slice().sort((a, b) => VISIT_ORDER.indexOf(a.visit) - VISIT_ORDER.indexOf(b.visit));
                       const flags = sheets.reduce((n, s) => n + flagCount(s), 0);

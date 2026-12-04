@@ -1,6 +1,7 @@
 // Shared notification presentation: per-type icon + accent colour, relative
 // time, day-grouping, and the click-through routing map. Used by both the
 // Topbar dropdown and the /notifications page so they never drift apart.
+import { projectPath } from "./projectLinks";
 import {
   TicketGlyph,
   CheckCircleGlyph,
@@ -118,12 +119,11 @@ export function routeForNotification(n, role) {
     if (role === "Project Manager") return `/tickets/queue?focus=${n.relatedentityid}`;
     return null;
   }
-  if (type === "Project") return `/projects/${n.relatedentityid}`;
-  if (type === "Milestone") return n.milestone_projectid ? `/projects/${n.milestone_projectid}` : null;
-  if (type === "Task") return n.task_projectid ? `/projects/${n.task_projectid}` : null;
-  if (type === "Checkin") {
-    return n.checkin_projectid ? `/projects/${n.checkin_projectid}/checkins?focus=${n.relatedentityid}` : null;
-  }
+  // Project pages open for the GM and the Project Manager only; for any other role (HR, ...) these are "mark read only".
+  if (type === "Project") return projectPath(role, n.relatedentityid);
+  if (type === "Milestone") return projectPath(role, n.milestone_projectid);
+  if (type === "Task") return projectPath(role, n.task_projectid);
+  if (type === "Checkin") return projectPath(role, n.checkin_projectid, `/checkins?focus=${n.relatedentityid}`);
   // A cash advance request opens the cash advances page (a Site Manager has no web access to it).
   if (type === "CashAdvance") {
     return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? "/payroll/cash-advances" : null;

@@ -201,6 +201,14 @@ Open Low:
 - Defaults chosen: "this week" is Monday to Sunday (the visit week); a visit counts once even if it has several problems; "overdue" counts disputes in any clock state (PM verification, HR, escalated) past `dispute_age_days`, while "with HR" counts only the WithHR state; "workers with no rate" means an active worker with no rate that has begun; the double-pay count is lines marked for HR review.
 - UI skills: the impeccable detector found nothing (regex rules only); the frontend-design review kept the existing stat-card look and tokens and added a card-specific accessible label to each link.
 
+## Fix: HR got a 403 page from project links (branch hr-home)
+
+- Bug from manual testing: the site name in the web Attendance grid linked to `/projects/:id`, which only the General Manager and the Project Manager may open, so HR landed on the 403 page.
+- One rule, one helper: `frontend/src/utils/projectLinks.js` (`canOpenProjectPage`, `projectPath(role, id, suffix)`, `attendanceGridPath`) decides "project link or not" by role; its roles are tested against `WEB_BROADCAST_ROLES` in App.jsx. `components/projects/ProjectName.jsx` renders a link for GM and PM and plain text for everyone else.
+- Attendance grid: GM and PM keep the link to the project page; for HR the site name is a button that filters the grid to that site (same view as the project page's "Open attendance grid" link, `/attendance?project=<id>`). A chip "Showing only <site>" with "Show all sites" clears the filter for every role. New keys `att.filter_site`, `att.showing_site`, `att.show_all_sites` (en, ceb, fil).
+- Searched the whole frontend for `/projects` links and navigation. Pages HR can open: Activity log (AuditTrail: project column now uses ProjectName, plain text for HR), notifications (Project, Milestone, Task and Check-in notices now return no link for HR: they only mark the notice read), pay runs and payslip lines (already link to the attendance grid, which HR may open), cash advances, disputes, office attendance, labor cost, workforce profile and assignments, HR home (no project links). All other `/projects` links are on pages whose routes already refuse HR (project pages, dashboards, reports, expenses, requests).
+- Tests: `frontend/src/utils/projectLinks.test.mjs` (roles get a link or null, grid path, helper roles equal App.jsx's, and none of the HR-reachable pages links to `/projects` directly). Web tests 26 pass, lint, build, i18n check clean. Not clicked through in a browser.
+
 ## Session 5 recheck (2026-12-04)
 
 - Tests: backend 1260 pass (local database jjcr_dev), mobile 254 pass, web lint, build and `npm run i18n:check` clean. `npm run migrate` twice on the local database: second run "nothing to apply" (090 re-checked).

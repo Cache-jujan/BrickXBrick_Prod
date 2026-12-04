@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { getProjectCrew } from "../../api/visitsApi";
 import { extractErrorMessage } from "../../api/client";
 import { useLocale } from "../../i18n/LocaleProvider";
+import { attendanceGridPath } from "../../utils/projectLinks";
 import { Banner } from "../ui/Banner";
 import { Card } from "../ui/Card";
 
@@ -25,7 +26,7 @@ export function ProjectCrewAttendance({ projectId }) {
     <section aria-labelledby="crew-attendance-title">
       <div className="section-head">
         <h2 id="crew-attendance-title">{t("att.crew_title")}</h2>
-        <Link to={`/attendance?project=${projectId}`} className="btn btn-secondary">{t("att.open_grid")}</Link>
+        <Link to={attendanceGridPath(projectId)} className="btn btn-secondary">{t("att.open_grid")}</Link>
       </div>
       {error && <Banner tone="error" title={error} />}
       {crew && crew.length === 0 && <Banner tone="empty" title={t("att.crew_empty")}>{t("att.crew_empty_hint")}</Banner>}
