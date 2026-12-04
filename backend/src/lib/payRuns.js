@@ -234,7 +234,13 @@ async function planRun(client, runId) {
   );
   if (stale.rows[0].n > 0) warn("stale_attendance", { count: stale.rows[0].n });
 
-  const order = ["stale_attendance", "ca_carried_forward", "missing_rate", "needs_hr_review", "flagged_sheets", "unacknowledged_sheets", "duplicate_visit"];
+  // A final run pays every unpaid day, however long ago. When it covers more than two weeks HR looks again before submitting.
+  if (isFinal) {
+    const days = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1;
+    if (days > 14) warn("long_final_period", { days });
+  }
+
+  const order = ["stale_attendance", "long_final_period", "ca_carried_forward", "missing_rate", "needs_hr_review", "flagged_sheets", "unacknowledged_sheets", "duplicate_visit"];
   const out = order.filter((c) => warnings.has(c)).map((code) => {
     const items = warnings.get(code);
     const seen = new Set();

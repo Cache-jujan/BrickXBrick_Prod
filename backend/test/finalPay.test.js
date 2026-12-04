@@ -151,6 +151,7 @@ run("final pay: only after separation; takes up to the net, ignoring installment
   assert.equal(slip.net, "0.00");
   assert.equal(slip.caBalanceAfter, "500.00");
   assert.ok(built.body.warnings.some((w) => w.code === "ca_carried_forward"));
+  assert.ok(!built.body.warnings.some((w) => w.code === "long_final_period"), "9 days is not more than two weeks");
   // building it again while it is a Draft rebuilds the same run
   const again = await call("POST", "/final", { workerId: f.left }, "/api/pay-runs");
   assert.equal(again.body.run.runId, built.body.run.runId);
@@ -168,6 +169,22 @@ run("the weekly run for those days does not pay the person a second time", async
   assert.equal(week.status, 201, JSON.stringify(week.body));
   assert.ok(!week.body.payslips.some((p) => p.workerId === f.left), "the leaver is on the final run only");
   assert.equal(week.body.run.kind, "regular");
+});
+
+run("a final run that covers more than two weeks pays every unpaid day and warns HR", async () => {
+  as(f.hr, "HR & Payroll Officer");
+  const id = (await db.query("INSERT INTO workers (fullName, nickname, createdBy) VALUES ('CA3 Long', 'N', $1) RETURNING workerId", [f.hr])).rows[0].workerid;
+  await db.query("INSERT INTO employment_stints (workerId, payGroup, startDate, endDate, separationReason) VALUES ($1, 'site', '2026-04-27', '2026-05-20', 'Resigned')", [id]);
+  await db.query("INSERT INTO worker_rates (workerId, rateKind, dailyRateCentavos, effectiveDate) VALUES ($1, 'daily', 50000, '2026-01-01')", [id]);
+  await db.query("INSERT INTO worker_assignments (workerId, projectId, fromDate) VALUES ($1, $2, '2026-04-27')", [id, f.project]);
+  await attend(f.project, "2026-04-29", [id], f.sm);
+  await attend(f.project, "2026-05-19", [id], f.sm);
+  const built = await call("POST", "/final", { workerId: id }, "/api/pay-runs");
+  assert.equal(built.status, 201, JSON.stringify(built.body));
+  assert.equal(built.body.payslips[0].gross, "1000.00", "both days are paid, three weeks apart");
+  const warn = built.body.warnings.find((w) => w.code === "long_final_period");
+  assert.ok(warn, "warned");
+  assert.equal(warn.items[0].days, 24);
 });
 
 run("the floor setting also applies to a final run", async () => {
