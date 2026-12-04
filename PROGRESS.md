@@ -54,11 +54,6 @@ Skipped in the 5-session build: B3 (fresh baseline schema). Not a coding item: R
 | A5 | | | | |
 | P1 | | | | |
 | P2 | | | | |
-| R1 | | | | |
-| R2 | | | | |
-| R3 | | | | |
-| R4 | | | | |
-| R5 | | | | |
 | CA1 | | | | |
 | CA2 | | | | |
 | CA3 | | | | |
