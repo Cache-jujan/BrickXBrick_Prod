@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   getPayRun, buildPayRun, addPayRunLine, removePayRunLine, submitPayRun, approvePayRun, returnPayRun, releasePayRun,
-  markPayRunPaid, markPayslipPaid, uploadReceivedPhoto,
+  markPayRunPaid, markPayslipPaid, uploadReceivedPhoto, openPayRunFile,
 } from "../../api/payRunsApi";
 import { extractErrorMessage } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -136,7 +136,7 @@ function SourceCell({ line }) {
 }
 
 // The payslip side panel: every line, and where it came from.
-function SlipPanel({ slip, run, role, onClose, onAddLine, onRemoveLine, onPaid }) {
+function SlipPanel({ slip, run, role, onClose, onAddLine, onRemoveLine, onPaid, onPrint }) {
   const { t } = useLocale();
   const isHr = role === "HR & Payroll Officer";
   const isPm = role === "Project Manager";
@@ -202,6 +202,9 @@ function SlipPanel({ slip, run, role, onClose, onAddLine, onRemoveLine, onPaid }
           </table>
         </div>
         {isHr && run.status === "Draft" && <div><Button variant="secondary" onClick={() => onAddLine(slip)}>{t("pr.add_line")}</Button></div>}
+        {!isPm && ["Released", "Paid"].includes(run.status) && (
+          <div><Button variant="secondary" onClick={() => onPrint(`/payslips/${slip.payslipId}.pdf`, `payslip-${slip.workerCode}.pdf`)}>{t("pr.print_slip")}</Button></div>
+        )}
         {isHr && run.status === "Released" && (
           <div className="pr-paybox">
             {slip.paidAt ? (
@@ -262,6 +265,16 @@ export function PayRunDetailPage() {
     }
   }
 
+  // The Excel export and the printed papers: fetched with the sign-in, then opened.
+  async function printFile(path, filename) {
+    setError("");
+    try {
+      await openPayRunFile(path, filename, { inline: filename.endsWith(".pdf") });
+    } catch (err) {
+      setError(extractErrorMessage(err, t("pr.err_download")));
+    }
+  }
+
   const rows = useMemo(() => (data?.payslips || []).map((s) => ({ slip: s, ...summarise(s) })), [data]);
   const totals = useMemo(() => rows.reduce((a, r) => ({ days: a.days + r.days, regular: a.regular + r.regular, ot: a.ot + r.ot, late: a.late + r.late, ca: a.ca + r.ca, adj: a.adj + r.adj }), { days: 0, regular: 0, ot: 0, late: 0, ca: 0, adj: 0 }), [rows]);
 
@@ -290,6 +303,20 @@ export function PayRunDetailPage() {
         </div>
       </div>
 
+      {!isPm && (
+        <div className="pr-papers" role="group" aria-label={t("pr.papers")}>
+          <Button variant="secondary" onClick={() => printFile(`/${id}/export.xlsx`, `payroll-${run.payGroup}-${run.startDate}.xlsx`)}>{t("pr.download_excel")}</Button>
+          {["Released", "Paid"].includes(run.status) && (
+            <>
+              <Button variant="secondary" onClick={() => printFile(`/${id}/payslips.pdf`, "payslips.pdf")}>{t("pr.print_payslips")}</Button>
+              <Button variant="secondary" onClick={() => printFile(`/${id}/cash-summary.pdf`, "cash-summary.pdf")}>{t("pr.print_cash")}</Button>
+              {(data.receivedSites || []).map((s) => (
+                <Button key={s.projectId} variant="secondary" onClick={() => printFile(`/${id}/received/${s.projectId}.pdf`, "received.pdf")}>{t("pr.print_received", { site: s.name })}</Button>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       {error && <Banner tone="error" title={error} />}
       {run.status === "Returned" && run.returnComment && <Banner tone="warning" title={t("pr.returned_note", { comment: run.returnComment })} />}
       {isPm && <p className="pr-note">{t("pr.pm_note")}</p>}
@@ -365,6 +392,7 @@ export function PayRunDetailPage() {
         <SlipPanel slip={slip} run={run} role={user.role} onClose={() => setOpenSlip(null)}
           onAddLine={(s) => setDialog({ addLine: s })}
           onRemoveLine={(lineId) => step(() => removePayRunLine(id, lineId))}
+          onPrint={printFile}
           onPaid={async (payslipId, key) => setData(await markPayslipPaid(payslipId, key))} />
       )}
       {dialog === "return" && <ReturnDialog onClose={() => setDialog(null)} onSend={(c) => step(() => returnPayRun(id, c))} />}

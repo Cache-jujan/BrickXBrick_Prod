@@ -431,6 +431,33 @@ run("the printed papers: only for a released run, HR and GM (a PM only for their
   assert.equal((await raw(`/${runId}/received/${f.pA}.pdf`)).status, 403);
 });
 
+run("the Excel export: HR and GM, any status; the totals row equals the run's totals", async () => {
+  const ExcelJS = require("exceljs");
+  const get = async (url) => {
+    const r = await fetch(`http://127.0.0.1:${server.address().port}/api/pay-runs${url}`);
+    return { status: r.status, type: r.headers.get("content-type"), body: Buffer.from(await r.arrayBuffer()) };
+  };
+  as(f.hr, "HR & Payroll Officer");
+  const detail = (await call("GET", `/${runId}`)).body;
+  const res = await get(`/${runId}/export.xlsx`);
+  assert.equal(res.status, 200);
+  assert.match(res.type, /spreadsheetml\.sheet/);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(res.body);
+  const ws = wb.worksheets[0];
+  assert.equal(ws.getRow(6).getCell(1).value, "Names");
+  assert.equal(ws.getRow(6).getCell(23).value, "Pay (Round Off)");
+  const totals = ws.getRow(7 + detail.payslips.length + 1);
+  assert.equal(totals.getCell(1).value, "TOTAL");
+  assert.equal(totals.getCell(17).value.toFixed(2), detail.totals.gross);
+  assert.equal(totals.getCell(21).value.toFixed(2), detail.totals.deductions);
+  assert.equal(totals.getCell(23).value.toFixed(2), detail.totals.net);
+  assert.equal((await get(`/${f.nextRun}/export.xlsx`)).status, 200, "a draft can be compared too");
+  as(f.gm, "General Manager");
+  assert.equal((await get(`/${runId}/export.xlsx`)).status, 200);
+  for (const [id, role] of [[f.pm, "Project Manager"], [f.sm, "Site Manager"]]) { as(id, role); assert.equal((await get(`/${runId}/export.xlsx`)).status, 403, role); }
+});
+
 run("teardown", async () => {
   await new Promise((r) => server.close(r));
   await db.query("ROLLBACK");

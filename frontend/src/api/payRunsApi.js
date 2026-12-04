@@ -62,6 +62,24 @@ export async function uploadReceivedPhoto(payslipId, file) {
   return data.receivedPhotoKey;
 }
 
+// A file the server builds (the Excel export, the payslip PDFs). It needs the sign-in, so it is fetched and then opened:
+// PDFs in a new tab for printing, other files as a download.
+export async function openPayRunFile(path, filename, { inline = false } = {}) {
+  const { data } = await apiClient.get(`/api/pay-runs${path}`, { responseType: "blob" });
+  const url = URL.createObjectURL(data);
+  if (inline) {
+    window.open(url, "_blank", "noopener");
+  } else {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 // POST /api/pay-runs/payslips/:id/paid { receivedPhotoKey? } -> the run
 export async function markPayslipPaid(payslipId, receivedPhotoKey) {
   const { data } = await apiClient.post(`/api/pay-runs/payslips/${payslipId}/paid`, receivedPhotoKey ? { receivedPhotoKey } : {});

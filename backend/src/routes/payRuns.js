@@ -12,6 +12,7 @@
 //   POST   /:id/return               { comment } Submitted -> Returned (GM)
 //   POST   /:id/release              Approved -> Released: payslips are locked (HR)
 //   POST   /:id/paid                 mark every payslip paid (HR)
+//   GET    /:id/export.xlsx          the run in the old PAYROLL - SITE NEW column order (HR, GM; any status)
 //   GET    /:id/payslips.pdf         every payslip, four to a page (HR, GM; Released or Paid runs)
 //   GET    /payslips/:id.pdf         one payslip (HR, GM)
 //   GET    /:id/received/:projectId.pdf   who receives what on one site, with signatures (HR, GM; PM of that project)
@@ -34,6 +35,7 @@ const { ensurePeriod, buildDraft, planRun, MANUAL_KINDS, GROUPS_BUILT } = requir
 const { uploadBuffer, keyFromPublicUrl, getSignedReadUrl } = require("../lib/r2");
 const { inspectUpload } = require("../lib/fileSafety");
 const pdfs = require("../lib/payslipPdf");
+const payExcel = require("../lib/payExcel");
 
 const HR = "HR & Payroll Officer";
 const GM = "General Manager";
@@ -135,9 +137,21 @@ async function runDetail(client, id, user) {
   };
   const totalsOut = mine ? { share: money(totals.share) } : { gross: money(totals.gross), deductions: money(totals.deductions), net: money(totals.net), workers: out.length };
   // Warnings help HR and the GM; a Project Manager does not need them. Closed runs have nothing left to fix.
+  // Sites that have a received sheet to print (a Released or Paid run): the site is where a person has most of their pay.
+  let receivedSites = [];
+  if (!mine && ["Released", "Paid"].includes(run.status)) {
+    const printable = await pdfs.loadRunData(client, id);
+    const seen = new Map();
+    for (const s of printable.slips) {
+      if (s.netCentavos <= 0) continue;
+      const site = pdfs.siteOf(s);
+      if (site.projectId && !seen.has(site.projectId)) seen.set(site.projectId, { projectId: site.projectId, name: site.name });
+    }
+    receivedSites = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
   let warnings = [];
   if (!mine && ["Draft", "Returned", "Submitted", "Approved"].includes(run.status)) warnings = (await planRun(client, id)).warnings;
-  return { run: head, totals: totalsOut, payslips: out, warnings };
+  return { run: head, totals: totalsOut, payslips: out, warnings, receivedSites };
 }
 
 router.get("/", requireRole(HR, GM, PM), wrap(async (req, res) => {
@@ -172,6 +186,22 @@ router.get("/:id", requireRole(HR, GM, PM), wrap(async (req, res) => {
   const detail = await runDetail({ query }, id, req.user);
   if (req.user.role === PM && detail.payslips.length === 0) throw httpError(403, "None of the work in this pay run is on your projects");
   res.json(detail);
+}));
+
+// ---------- the Excel export (R5) ----------
+
+router.get("/:id/export.xlsx", requireRole(HR, GM), wrap(async (req, res) => {
+  const id = uuid(req.params.id, { field: "id", label: "Pay run" });
+  const data = await pdfs.loadRunData({ query }, id);
+  if (!data) throw httpError(404, "Pay run not found");
+  const buffer = await payExcel.toBuffer(data);
+  await recordAudit({ query }, { actor: req.user, action: "pay_run_excel_exported", entityType: "PayRun", entityId: id, details: { status: data.run.status } });
+  res.set({
+    "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "Content-Disposition": `attachment; filename="payroll-${data.run.payGroup}-${data.run.startDate}.xlsx"`,
+    "Cache-Control": "private, no-store",
+  });
+  res.send(buffer);
 }));
 
 // ---------- the printed papers (R4) ----------
