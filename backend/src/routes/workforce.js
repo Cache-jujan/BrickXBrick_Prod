@@ -213,15 +213,45 @@ async function addRate(client, user, { workerId, workerCode, centavos, kind, eff
   });
 }
 
-async function addAssignment(client, user, { workerId, workerCode, project, fromDate }) {
+async function addAssignment(client, user, { workerId, workerCode, project, fromDate, reason }) {
   await client.query(
     "INSERT INTO worker_assignments (workerId, projectId, fromDate, createdBy) VALUES ($1, $2, $3::date, $4)",
     [workerId, project.projectid, fromDate, user.id]
   );
   await recordAudit(client, {
     actor: user, projectId: project.projectid, action: "worker_assigned", entityType: "Worker", entityId: workerId,
-    field: "project", oldValue: null, newValue: project.name, details: { workerCode, fromDate },
+    field: "project", oldValue: null, newValue: project.name, reason: reason || undefined, details: { workerCode, fromDate },
   });
+}
+
+/**
+ * Hire one person inside the caller's transaction: the person, the first stint, the first rate and
+ * (when a project is given) the first assignment, each with its audit row. The masterfile import (W5)
+ * calls this same function, passing `auditReason`.
+ */
+async function hirePerson(client, user, d) {
+  const project = d.projectId ? await openProject(client, d.projectId) : null;
+  const w = await client.query(
+    `INSERT INTO workers (fullName, nickname, contactNumber, biometricCode, createdBy)
+     VALUES ($1, $2, $3, $4, $5) RETURNING workerId, workerCode`,
+    [d.person.fullName, d.person.nickname, d.person.contactNumber, d.person.biometricCode, user.id]
+  );
+  const { workerid: workerId, workercode: workerCode } = w.rows[0];
+  await client.query(
+    "INSERT INTO employment_stints (workerId, payGroup, position, startDate, createdBy) VALUES ($1, $2, $3, $4::date, $5)",
+    [workerId, d.payGroup, d.position, d.startDate, user.id]
+  );
+  await recordAudit(client, {
+    actor: user, action: "worker_hired", entityType: "Worker", entityId: workerId, field: "status",
+    oldValue: null, newValue: "active", reason: d.auditReason || undefined,
+    details: { workerCode, fullName: d.person.fullName, payGroup: d.payGroup, position: d.position, startDate: d.startDate },
+  });
+  await addRate(client, user, {
+    workerId, workerCode, centavos: d.centavos, kind: rateKindFor(d.payGroup), effectiveDate: d.effectiveDate,
+    reason: d.auditReason || "First rate", previous: null,
+  });
+  if (project) await addAssignment(client, user, { workerId, workerCode, project, fromDate: d.assignFrom, reason: d.auditReason });
+  return { workerId, workerCode };
 }
 
 router.post("/workers", canWrite, wrap(async (req, res) => {
@@ -234,26 +264,9 @@ router.post("/workers", canWrite, wrap(async (req, res) => {
   const projectId = uuid(req.body?.projectId, { field: "projectId", label: "Project", required: false });
   const assignFrom = dayInput(req.body?.assignmentFrom, { field: "assignmentFrom", label: "Assignment start", required: false }) || startDate;
 
-  const created = await withTransaction(async (client) => {
-    const project = projectId ? await openProject(client, projectId) : null;
-    const w = await client.query(
-      `INSERT INTO workers (fullName, nickname, contactNumber, biometricCode, createdBy)
-       VALUES ($1, $2, $3, $4, $5) RETURNING workerId, workerCode`,
-      [person.fullName, person.nickname, person.contactNumber, person.biometricCode, req.user.id]
-    );
-    const { workerid: workerId, workercode: workerCode } = w.rows[0];
-    await client.query(
-      "INSERT INTO employment_stints (workerId, payGroup, position, startDate, createdBy) VALUES ($1, $2, $3, $4::date, $5)",
-      [workerId, payGroup, position, startDate, req.user.id]
-    );
-    await recordAudit(client, {
-      actor: req.user, action: "worker_hired", entityType: "Worker", entityId: workerId, field: "status",
-      oldValue: null, newValue: "active", details: { workerCode, fullName: person.fullName, payGroup, position, startDate },
-    });
-    await addRate(client, req.user, { workerId, workerCode, centavos, kind: rateKindFor(payGroup), effectiveDate, reason: "First rate", previous: null });
-    if (project) await addAssignment(client, req.user, { workerId, workerCode, project, fromDate: assignFrom });
-    return { workerId, workerCode };
-  });
+  const created = await withTransaction((client) =>
+    hirePerson(client, req.user, { person, payGroup, position, startDate, centavos, effectiveDate, projectId, assignFrom })
+  );
   res.status(201).json(created);
 }));
 
@@ -414,3 +427,6 @@ router.post("/workers/:id/rates", canWrite, wrap(async (req, res) => {
 }));
 
 module.exports = router;
+module.exports.hirePerson = hirePerson;
+module.exports.readPayGroup = readPayGroup;
+module.exports.PAY_GROUPS = PAY_GROUPS;

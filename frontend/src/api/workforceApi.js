@@ -53,3 +53,19 @@ export async function changeWorkerRate(id, body) {
   const { data } = await apiClient.post(`/api/workforce/workers/${id}/rates`, body);
   return data;
 }
+
+// POST /api/workforce/import/preview (multipart "file", .xlsx) -> { sheets, rows: [{ ..., rate, projectId, flags, similarExisting }], projects }
+// The file is read in memory on the server and never stored.
+export async function previewMasterfile(file) {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await apiClient.post("/api/workforce/import/preview", form, { headers: { "Content-Type": "multipart/form-data" } });
+  return data;
+}
+
+// POST /api/workforce/import/commit, body { rows: [{ name, nickname, position, payGroup, projectId, rate, startDate, allowDuplicate }] }
+// -> { imported, workers }, or 422 { error, rowErrors: [{ row, field, message }] } with nothing imported.
+export async function commitMasterfile(rows) {
+  const { data } = await apiClient.post("/api/workforce/import/commit", { rows });
+  return data;
+}

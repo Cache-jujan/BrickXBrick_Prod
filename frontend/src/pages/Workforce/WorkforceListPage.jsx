@@ -67,6 +67,7 @@ export function WorkforceListPage() {
         </div>
         {canWrite && (
           <div className="page-header-actions">
+            <Link to="/hr/workers/import" className="btn btn-secondary">{t("wfi.title")}</Link>
             <Button onClick={() => setDialog({ kind: "hire" })}>{t("wf.hire")}</Button>
           </div>
         )}

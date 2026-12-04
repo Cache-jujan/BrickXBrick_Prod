@@ -36,7 +36,7 @@ Skipped in the 5-session build: B3 (fresh baseline schema). Not a coding item: R
 | W2 | DONE | f195240 | With a local HR login and the API (no screen until W3): POST /api/workforce/workers to hire, then /transfer, /rates, /separate, /rehire; each shows in Activity log (type Workers). | Files: infra/db/migrations/078_workforce_actions.sql, backend routes/workforce.js, lib/workforceRules.js, server.js, audit labels, notification meta. Plan: docs/plans/W2.md. 13 database route tests + access + rules tests, backend 1050 green with the local database; mobile 209. |
 | W4 | DONE | 5acdd23 | Log in as HR, open HR & Payroll > Payroll settings, change Overtime cap to 6, Save, then open Activity log (type Settings): one row, old value empty, new value 6. Try 9: the field shows an error and nothing saves. | Files: backend lib/payrollSettings.js, routes/payrollSettings.js, server.js; frontend pages/Payroll/PayrollSettingsPage, api, App.jsx, Sidebar; i18n. Plan: docs/plans/W4.md. payrollSettings.test.js (10 tests incl. PM cannot PATCH, out of range, defaults, audit). Backend 1060 green on the local database. |
 | W3 | DONE | 5d23da7 | Log in as HR, open Workforce (sidebar): Hire a worker (type a name like an existing one: the match box appears), open the profile, Transfer, Change rate (a past date shows a warning), Separate (two steps), then Rehire: Employment tab shows both stints. Log in as GM: same screens, no buttons. | Files: backend routes/workforce.js (GET /projects picker), frontend api/workforceApi.js, pages/Workforce/*, App.jsx, Sidebar, i18n (101 keys, en/ceb/fil). Plan: docs/plans/W3.md. Web lint, build and i18n:check pass; backend access test extended. Not clicked through in a browser here (login needs Supabase): needs the owner's manual test. |
-| W5 | | | | |
+| W5 | BLOCKED-INPUT | HASH | Generic layout only. Log in as HR, Workforce > Import masterfile, upload an .xlsx with a header row Name / Position / Site / Daily rate: rows appear with flags; fix them, Confirm all; the Workforce list shows them and Activity log shows reason 'masterfile import'. | Built and tested on a generic layout; needs inputs/masterfile-headers.md before the real workbook is uploaded. Files: backend lib/masterfileImport.js, routes/workforceImport.js, routes/workforce.js (hirePerson extracted), server.js; frontend MasterfileImportPage, api, i18n (28 keys); test/masterfileImport.test.js (12 tests incl. 5 database tests, all green on the local database). Plan: docs/plans/W5.md. |
 | A1 | | | | |
 | A2 | | | | |
 | A3 | | | | |
@@ -66,6 +66,8 @@ Status values: DONE, PARTIAL, BLOCKED-INPUT, SKIPPED.
 
 (Items waiting for a file in `inputs/`.)
 
+- W5: needs `inputs/masterfile-headers.md` (sheet names and the exact column headers of the site payroll, office, OJT and immersion sheets). Until then the import reads a generic layout. Change HEADER_ALIASES and payGroupForSheet in backend/src/lib/masterfileImport.js to the real headers, and add a test with the anonymized header row.
+
 ## Defaults to confirm
 
 Already chosen in the plan. All session-1 defaults below (including W2 and W4) are CONFIRMED by the owner (session-1 review, 2026-12-04):
@@ -80,6 +82,8 @@ Already chosen in the plan. All session-1 defaults below (including W2 and W4) a
 - W2: a rate change must have a typed reason; a rehire must give the new rate; a rate above 100,000 pesos is refused as a typo; the server cannot know about released pay periods until R2, so `backdated` is always false for now.
 
 - W4: ranges the plan did not give: attendance_clock_gap_minutes 1-240, ca_net_floor_pesos 0-100,000, dispute_age_days 1-30, ca_day Monday-Saturday, pay_run_requires_pm_ack warn|block|off, office_paydays days 1-28 or "last" (up to 4). Defaults live in code; a row is written to system_settings only on the first save. The Project Manager can open the page read only (no sidebar link).
+
+- W5: a name that exactly matches a worker already on the list is refused on commit unless HR ticks "different person" on that row. Up to 500 workers per file. Hidden sheets are ignored. Start date defaults to today on screen.
 
 (Add any default chosen during the build here.)
 

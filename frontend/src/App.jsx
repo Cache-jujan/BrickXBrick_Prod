@@ -36,6 +36,7 @@ import { HRHomePage } from "./pages/HR/HRHomePage";
 import { PayrollSettingsPage } from "./pages/Payroll/PayrollSettingsPage";
 import { WorkforceListPage } from "./pages/Workforce/WorkforceListPage";
 import { WorkerProfilePage } from "./pages/Workforce/WorkerProfilePage";
+import { MasterfileImportPage } from "./pages/Workforce/MasterfileImportPage";
 import { MilestoneTimelinePreviewPage } from "./pages/Projects/MilestoneTimelinePreviewPage";
 import { LocaleProvider } from "./i18n/LocaleProvider";
 import { ToastProvider } from "./components/ui/Toast";
@@ -263,6 +264,14 @@ export default function App() {
               element={
                 <RoleRoute allow={["HR & Payroll Officer", "General Manager"]}>
                   <WorkforceListPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/hr/workers/import"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer"]}>
+                  <MasterfileImportPage />
                 </RoleRoute>
               }
             />
