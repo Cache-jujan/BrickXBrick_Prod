@@ -23,7 +23,7 @@ const { recordAudit } = require("../lib/audit");
 const { notify } = require("../lib/notify");
 const { lastReleasedPeriodEnd } = require("../lib/workforce");
 const {
-  SEPARATION_REASONS, dayInput, pesosToCentavos, centavosToPesos, nameTokens, rateKindFor, dayBefore,
+  SEPARATION_REASONS, dayInput, pesosToCentavos, centavosToPesos, nameTokens, rateKindFor, dayBefore, chooseRateKind,
 } = require("../lib/workforceRules");
 
 const HR = "HR & Payroll Officer";
@@ -225,6 +225,13 @@ function readPayGroup(value) {
   return g;
 }
 
+/** The rate kind from the request, checked against the pay group. */
+function readRateKind(value, payGroup) {
+  const kind = chooseRateKind(payGroup, value);
+  if (!kind) throw new InputError(payGroup === "immersion" ? "Immersion students are paid a weekly allowance" : "Rate kind must be daily or flat_weekly", "rateKind");
+  return kind;
+}
+
 /** A project that can still take people. */
 async function openProject(client, projectId) {
   const r = await client.query("SELECT projectId, name, status, siteManagerId FROM projects WHERE projectId = $1::uuid", [projectId]);
@@ -280,7 +287,7 @@ async function hirePerson(client, user, d) {
     details: { workerCode, fullName: d.person.fullName, payGroup: d.payGroup, position: d.position, startDate: d.startDate },
   });
   await addRate(client, user, {
-    workerId, workerCode, centavos: d.centavos, kind: rateKindFor(d.payGroup), effectiveDate: d.effectiveDate,
+    workerId, workerCode, centavos: d.centavos, kind: d.rateKind || rateKindFor(d.payGroup), effectiveDate: d.effectiveDate,
     reason: d.auditReason || "First rate", previous: null,
   });
   if (project) await addAssignment(client, user, { workerId, workerCode, project, fromDate: d.assignFrom, reason: d.auditReason });
@@ -293,12 +300,13 @@ router.post("/workers", canWrite, wrap(async (req, res) => {
   const position = text(req.body?.position, { field: "position", label: "Position", max: 80 });
   const startDate = dayInput(req.body?.startDate, { field: "startDate", label: "Start date" });
   const centavos = pesosToCentavos(req.body?.rate);
+  const rateKind = readRateKind(req.body?.rateKind, payGroup);
   const effectiveDate = dayInput(req.body?.effectiveDate, { field: "effectiveDate", label: "Rate effective date", required: false }) || startDate;
   const projectId = uuid(req.body?.projectId, { field: "projectId", label: "Project", required: false });
   const assignFrom = dayInput(req.body?.assignmentFrom, { field: "assignmentFrom", label: "Assignment start", required: false }) || startDate;
 
   const created = await withTransaction((client) =>
-    hirePerson(client, req.user, { person, payGroup, position, startDate, centavos, effectiveDate, projectId, assignFrom })
+    hirePerson(client, req.user, { person, payGroup, position, startDate, centavos, rateKind, effectiveDate, projectId, assignFrom })
   );
   res.status(201).json(created);
 }));
@@ -316,6 +324,7 @@ router.post("/workers/:id/rehire", canWrite, wrap(async (req, res) => {
   const position = text(req.body?.position, { field: "position", label: "Position", max: 80 });
   const startDate = dayInput(req.body?.startDate, { field: "startDate", label: "Start date" });
   const centavos = pesosToCentavos(req.body?.rate);
+  const rateKind = readRateKind(req.body?.rateKind, payGroup);
   const effectiveDate = dayInput(req.body?.effectiveDate, { field: "effectiveDate", label: "Rate effective date", required: false }) || startDate;
   const projectId = uuid(req.body?.projectId, { field: "projectId", label: "Project", required: false });
   const assignFrom = dayInput(req.body?.assignmentFrom, { field: "assignmentFrom", label: "Assignment start", required: false }) || startDate;
@@ -340,7 +349,7 @@ router.post("/workers/:id/rehire", canWrite, wrap(async (req, res) => {
     });
     const prev = await client.query("SELECT dailyRateCentavos FROM worker_rates WHERE workerId = $1 ORDER BY effectiveDate DESC LIMIT 1", [id]);
     await addRate(client, req.user, {
-      workerId: id, workerCode: w.workercode, centavos, kind: rateKindFor(payGroup), effectiveDate, reason: "Rehired",
+      workerId: id, workerCode: w.workercode, centavos, kind: rateKind, effectiveDate, reason: "Rehired",
       previous: prev.rows[0]?.dailyratecentavos ?? null,
     });
     if (project) await addAssignment(client, req.user, { workerId: id, workerCode: w.workercode, project, fromDate: assignFrom });
@@ -444,19 +453,19 @@ router.post("/workers/:id/rates", canWrite, wrap(async (req, res) => {
     const prev = await client.query(
       "SELECT rateKind, dailyRateCentavos FROM worker_rates WHERE workerId = $1 ORDER BY effectiveDate DESC LIMIT 1", [id]
     );
-    let kind = prev.rows[0]?.ratekind;
-    if (!kind) {
-      const g = await client.query("SELECT payGroup FROM employment_stints WHERE workerId = $1 ORDER BY startDate DESC LIMIT 1", [id]);
-      kind = rateKindFor(g.rows[0]?.paygroup);
-    }
+    const g = await client.query("SELECT payGroup FROM employment_stints WHERE workerId = $1 ORDER BY startDate DESC LIMIT 1", [id]);
+    const payGroup = g.rows[0]?.paygroup;
+    // The kind stays what it was unless the request changes it (a daily-rate person can move to a flat weekly amount).
+    let kind = prev.rows[0]?.ratekind || rateKindFor(payGroup);
+    if (req.body?.rateKind !== undefined && req.body?.rateKind !== null && req.body?.rateKind !== "") kind = readRateKind(req.body.rateKind, payGroup);
     await addRate(client, req.user, {
       workerId: id, workerCode: w.workercode, centavos, kind, effectiveDate, reason, previous: prev.rows[0]?.dailyratecentavos ?? null,
     });
     // R2 turns a backdated rate into adjustment lines on the next pay run.
     const releasedUntil = await lastReleasedPeriodEnd(client, id);
-    return { backdated: Boolean(releasedUntil && effectiveDate <= releasedUntil), lastReleasedPeriodEnd: releasedUntil };
+    return { kind, backdated: Boolean(releasedUntil && effectiveDate <= releasedUntil), lastReleasedPeriodEnd: releasedUntil };
   });
-  res.status(201).json({ workerId: id, rate: centavosToPesos(centavos), dailyRateCentavos: centavos, effectiveDate, ...result });
+  res.status(201).json({ workerId: id, rate: centavosToPesos(centavos), dailyRateCentavos: centavos, rateKind: result.kind, effectiveDate, backdated: result.backdated, lastReleasedPeriodEnd: result.lastReleasedPeriodEnd });
 }));
 
 module.exports = router;

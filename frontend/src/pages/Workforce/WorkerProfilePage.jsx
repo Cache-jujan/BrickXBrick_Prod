@@ -62,7 +62,7 @@ export function WorkerProfilePage() {
         </div>
         <dl className="wf-facts">
           <div><dt>{t("wf.status_col")}</dt><dd><span className={`wf-status wf-status-${worker.status}`}>{t(`wf.status.${worker.status}`)}</span></dd></div>
-          <div><dt>{t("wf.current_rate")}</dt><dd>{currentRate ? `${peso(currentRate.rate)} ${t("wf.per_day")}` : "—"}</dd></div>
+          <div><dt>{t("wf.current_rate")}</dt><dd>{currentRate ? `${peso(currentRate.rate)} ${t(currentRate.rateKind === "daily" ? "wf.per_day" : "wf.per_week")}` : "—"}</dd></div>
           <div><dt>{t("wf.current_site")}</dt><dd>{openAssignment ? openAssignment.projectName : "—"}</dd></div>
         </dl>
       </header>
@@ -119,10 +119,10 @@ export function WorkerProfilePage() {
           <Card className="wf-card">
             <div className="table-scroll">
               <table className="users-table">
-                <thead><tr><th>{t("wf.effective_date")}</th><th className="num">{t("wf.daily_rate")}</th><th>{t("wf.reason")}</th></tr></thead>
+                <thead><tr><th>{t("wf.effective_date")}</th><th>{t("wf.rate_kind")}</th><th className="num">{t("wf.amount")}</th><th>{t("wf.reason")}</th></tr></thead>
                 <tbody>
                   {worker.rates.map((r) => (
-                    <tr key={r.rateId}><td>{date(r.effectiveDate)}</td><td className="num">{peso(r.rate)}</td><td>{r.reason || "—"}</td></tr>
+                    <tr key={r.rateId}><td>{date(r.effectiveDate)}</td><td>{t(`wf.kind.${r.rateKind}`)}</td><td className="num">{peso(r.rate)}</td><td>{r.reason || "—"}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -151,7 +151,7 @@ export function WorkerProfilePage() {
 
       {dialog === "transfer" && <TransferDialog worker={worker} projects={projects} currentProjectId={openAssignment?.projectId} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === "separate" && <SeparateDialog worker={worker} onClose={() => setDialog(null)} onDone={done} />}
-      {dialog === "rate" && <RateDialog worker={worker} currentRate={currentRate ? peso(currentRate.rate) : "—"} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog === "rate" && <RateDialog worker={worker} currentRate={currentRate ? `${peso(currentRate.rate)} ${t(currentRate.rateKind === "daily" ? "wf.per_day" : "wf.per_week")}` : "—"} currentKind={currentRate?.rateKind === "flat_weekly" ? "flat_weekly" : "daily"} payGroup={worker.stints[0]?.payGroup} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === "rehire" && <RehireDialog worker={worker} projects={projects} onClose={() => setDialog(null)} onDone={done} />}
     </div>
   );

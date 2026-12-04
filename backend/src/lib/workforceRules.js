@@ -56,6 +56,19 @@ function rateKindFor(payGroup) {
   return payGroup === "immersion" ? "weekly_allowance" : "daily";
 }
 
+const RATE_KINDS = ["daily", "weekly_allowance", "flat_weekly"];
+
+/**
+ * The rate kind to store. Immersion students always get a weekly allowance. Everyone else is paid either a daily
+ * rate (hours, overtime, lateness) or a flat weekly amount (no hours); `requested` picks one, default daily.
+ * Returns null when the request is not allowed for the pay group.
+ */
+function chooseRateKind(payGroup, requested) {
+  if (payGroup === "immersion") return requested === undefined || requested === null || requested === "" || requested === "weekly_allowance" ? "weekly_allowance" : null;
+  if (requested === undefined || requested === null || requested === "") return "daily";
+  return requested === "daily" || requested === "flat_weekly" ? requested : null;
+}
+
 /** The day before a "YYYY-MM-DD" day, as text. */
 function dayBefore(day) {
   const d = new Date(`${day}T00:00:00Z`);
@@ -63,4 +76,4 @@ function dayBefore(day) {
   return d.toISOString().slice(0, 10);
 }
 
-module.exports = { SEPARATION_REASONS, MAX_DAILY_RATE_PESOS, dayInput, pesosToCentavos, centavosToPesos, nameTokens, rateKindFor, dayBefore };
+module.exports = { SEPARATION_REASONS, MAX_DAILY_RATE_PESOS, dayInput, pesosToCentavos, centavosToPesos, nameTokens, rateKindFor, dayBefore, RATE_KINDS, chooseRateKind };

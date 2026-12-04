@@ -75,6 +75,20 @@ function ProjectSelect({ projects, value, onChange, required = false, label }) {
   );
 }
 
+/** How the person is paid: a daily rate (hours, overtime, lateness) or a flat amount every week. Not shown for immersion. */
+function RateKindSelect({ payGroup, value, onChange }) {
+  const { t } = useLocale();
+  if (payGroup === "immersion") return null;
+  return (
+    <Field as="select" label={t("wf.rate_kind")} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="daily">{t("wf.kind.daily")}</option>
+      <option value="flat_weekly">{t("wf.kind.flat_weekly")}</option>
+    </Field>
+  );
+}
+
+const rateLabelKey = (kind, payGroup) => (kind === "flat_weekly" ? "wf.weekly_amount" : payGroup === "immersion" ? "wf.weekly_allowance" : "wf.daily_rate");
+
 /** Rate box: pesos typed as text, a peso sign in front, never turned into a float. */
 function RateField({ label, value, onChange, error }) {
   return (
@@ -85,7 +99,7 @@ function RateField({ label, value, onChange, error }) {
 
 export function HireDialog({ projects, onClose, onDone, onRehire }) {
   const { t } = useLocale();
-  const [f, setF] = useState({ fullName: "", nickname: "", contactNumber: "", payGroup: "site", position: "", startDate: todayString(), rate: "", projectId: "" });
+  const [f, setF] = useState({ fullName: "", nickname: "", contactNumber: "", payGroup: "site", rateKind: "daily", position: "", startDate: todayString(), rate: "", projectId: "" });
   const [similar, setSimilar] = useState([]);
   const [rateError, setRateError] = useState("");
   const { busy, error, run } = useSubmit(t, onDone);
@@ -103,8 +117,8 @@ export function HireDialog({ projects, onClose, onDone, onRehire }) {
     setRateError("");
     run(() => hireWorker({
       fullName: f.fullName, nickname: f.nickname || undefined, contactNumber: f.contactNumber || undefined,
-      payGroup: f.payGroup, position: f.position || undefined, startDate: f.startDate, rate: f.rate.trim(),
-      projectId: f.projectId || undefined,
+      payGroup: f.payGroup, ...(f.payGroup !== "immersion" ? { rateKind: f.rateKind } : {}), position: f.position || undefined,
+      startDate: f.startDate, rate: f.rate.trim(), projectId: f.projectId || undefined,
     }));
   }
 
@@ -138,8 +152,9 @@ export function HireDialog({ projects, onClose, onDone, onRehire }) {
         </div>
         <div className="wf-two">
           <Field label={t("wf.start_date")} required type="date" value={f.startDate} onChange={(e) => set("startDate")(e.target.value)} />
-          <RateField label={t("wf.daily_rate")} value={f.rate} onChange={set("rate")} error={rateError} />
+          <RateKindSelect payGroup={f.payGroup} value={f.rateKind} onChange={set("rateKind")} />
         </div>
+        <RateField label={t(rateLabelKey(f.rateKind, f.payGroup))} value={f.rate} onChange={set("rate")} error={rateError} />
         <ProjectSelect projects={projects} value={f.projectId} onChange={set("projectId")} label={t("wf.site")} />
         <Actions onClose={onClose} busy={busy} submitKey="wf.hire_submit" disabled={!f.fullName.trim() || !f.rate || !f.startDate} />
       </form>
@@ -149,7 +164,7 @@ export function HireDialog({ projects, onClose, onDone, onRehire }) {
 
 export function RehireDialog({ worker, projects, onClose, onDone }) {
   const { t } = useLocale();
-  const [f, setF] = useState({ payGroup: "site", position: "", startDate: todayString(), rate: "", projectId: "" });
+  const [f, setF] = useState({ payGroup: "site", rateKind: "daily", position: "", startDate: todayString(), rate: "", projectId: "" });
   const [rateError, setRateError] = useState("");
   const { busy, error, run } = useSubmit(t, onDone);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -159,7 +174,8 @@ export function RehireDialog({ worker, projects, onClose, onDone }) {
     if (!looksLikePesos(f.rate)) { setRateError(t("wf.rate_invalid")); return; }
     setRateError("");
     run(() => rehireWorker(worker.workerId, {
-      payGroup: f.payGroup, position: f.position || undefined, startDate: f.startDate, rate: f.rate.trim(), projectId: f.projectId || undefined,
+      payGroup: f.payGroup, ...(f.payGroup !== "immersion" ? { rateKind: f.rateKind } : {}), position: f.position || undefined,
+      startDate: f.startDate, rate: f.rate.trim(), projectId: f.projectId || undefined,
     }));
   }
 
@@ -174,8 +190,9 @@ export function RehireDialog({ worker, projects, onClose, onDone }) {
         </div>
         <div className="wf-two">
           <Field label={t("wf.start_date")} required type="date" value={f.startDate} onChange={(e) => set("startDate")(e.target.value)} />
-          <RateField label={t("wf.new_rate")} value={f.rate} onChange={set("rate")} error={rateError} />
+          <RateKindSelect payGroup={f.payGroup} value={f.rateKind} onChange={set("rateKind")} />
         </div>
+        <RateField label={t(f.rateKind === "flat_weekly" ? "wf.new_weekly_amount" : "wf.new_rate")} value={f.rate} onChange={set("rate")} error={rateError} />
         <ProjectSelect projects={projects} value={f.projectId} onChange={set("projectId")} label={t("wf.site")} />
         <Actions onClose={onClose} busy={busy} submitKey="wf.rehire_submit" disabled={!f.rate || !f.startDate} />
       </form>
@@ -254,9 +271,9 @@ export function SeparateDialog({ worker, onClose, onDone }) {
   );
 }
 
-export function RateDialog({ worker, currentRate, onClose, onDone }) {
+export function RateDialog({ worker, currentRate, currentKind = "daily", payGroup, onClose, onDone }) {
   const { t } = useLocale();
-  const [f, setF] = useState({ amount: "", effectiveDate: todayString(), reason: "" });
+  const [f, setF] = useState({ amount: "", effectiveDate: todayString(), reason: "", rateKind: currentKind });
   const [amountError, setAmountError] = useState("");
   const { busy, error, run } = useSubmit(t, onDone);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -266,7 +283,7 @@ export function RateDialog({ worker, currentRate, onClose, onDone }) {
     e.preventDefault();
     if (!looksLikePesos(f.amount)) { setAmountError(t("wf.rate_invalid")); return; }
     setAmountError("");
-    run(() => changeWorkerRate(worker.workerId, { amount: f.amount.trim(), effectiveDate: f.effectiveDate, reason: f.reason.trim() }));
+    run(() => changeWorkerRate(worker.workerId, { amount: f.amount.trim(), effectiveDate: f.effectiveDate, reason: f.reason.trim(), ...(payGroup !== "immersion" ? { rateKind: f.rateKind } : {}) }));
   }
 
   return (
@@ -274,7 +291,8 @@ export function RateDialog({ worker, currentRate, onClose, onDone }) {
       <form onSubmit={submit} noValidate>
         <p className="modal-body">{t("wf.rate_intro", { name: worker.fullName, rate: currentRate })}</p>
         {error && <Banner tone="error">{error}</Banner>}
-        <RateField label={t("wf.new_rate")} value={f.amount} onChange={set("amount")} error={amountError} />
+        <RateKindSelect payGroup={payGroup} value={f.rateKind} onChange={set("rateKind")} />
+        <RateField label={t(f.rateKind === "flat_weekly" ? "wf.new_weekly_amount" : payGroup === "immersion" ? "wf.new_weekly_allowance" : "wf.new_rate")} value={f.amount} onChange={set("amount")} error={amountError} />
         <Field label={t("wf.effective_date")} required type="date" value={f.effectiveDate} onChange={(e) => set("effectiveDate")(e.target.value)} />
         {inPast && <Banner tone="warning">{t("wf.rate_past_warning")}</Banner>}
         <Field label={t("wf.reason")} required maxLength={200} value={f.reason} onChange={(e) => set("reason")(e.target.value)} />

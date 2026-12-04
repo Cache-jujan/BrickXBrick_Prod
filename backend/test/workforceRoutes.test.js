@@ -162,6 +162,35 @@ run("rates: a new rate from a later day; the old one stays; one rate per day; re
   assert.deepEqual([a.field, a.oldvalue, a.newvalue, a.reason], ["rate", "650", "700", "Raise"]);
 });
 
+run("flat weekly pay: a third rate kind (a fixed amount a week) on hire, on a rate change and on rehire; bad kinds are refused", async () => {
+  const hired = await call("POST", "/workers", HIRE({ fullName: "Worker Flat", rate: "1500", rateKind: "flat_weekly" }));
+  assert.equal(hired.status, 201, JSON.stringify(hired.body));
+  const one = await call("GET", `/workers/${hired.body.workerId}`);
+  assert.equal(one.body.rates[0].rateKind, "flat_weekly");
+  assert.equal(one.body.rates[0].dailyRateCentavos, 150000);
+  // a rate change keeps the kind; it can also move a daily-rate person to flat weekly
+  const same = await call("POST", `/workers/${hired.body.workerId}/rates`, { amount: "1600", effectiveDate: "2026-04-01", reason: "Raise" });
+  assert.equal(same.body.rateKind, "flat_weekly");
+  const daily = (await call("POST", "/workers", HIRE({ fullName: "Worker Daily Mover", rate: "650" }))).body.workerId;
+  const moved = await call("POST", `/workers/${daily}/rates`, { amount: "3000", effectiveDate: "2026-06-01", reason: "Now flat pay", rateKind: "flat_weekly" });
+  assert.equal(moved.status, 201, JSON.stringify(moved.body));
+  assert.equal(moved.body.rateKind, "flat_weekly");
+  assert.equal((await call("POST", `/workers/${daily}/rates`, { amount: "650", effectiveDate: "2026-07-01", reason: "Back", rateKind: "daily" })).body.rateKind, "daily");
+  assert.equal((await call("POST", `/workers/${daily}/rates`, { amount: "650", effectiveDate: "2026-08-01", reason: "x", rateKind: "hourly" })).status, 400);
+  // immersion is always a weekly allowance
+  assert.equal((await call("POST", "/workers", HIRE({ fullName: "Student F", payGroup: "immersion", rate: "1500", rateKind: "flat_weekly" }))).status, 400);
+  assert.equal((await call("POST", "/workers", HIRE({ fullName: "Worker Bad Kind", rateKind: "weekly_allowance" }))).status, 400);
+  // the database allows exactly the three kinds
+  await db.query("SAVEPOINT k");
+  await assert.rejects(() => db.query("INSERT INTO worker_rates (workerId, rateKind, dailyRateCentavos, effectiveDate) VALUES ($1, 'hourly', 100, '2030-01-01')", [ids.w1]), /ratekind_check/);
+  await db.query("ROLLBACK TO SAVEPOINT k");
+  // rehire with a flat weekly amount
+  const sep = await call("POST", `/workers/${hired.body.workerId}/separate`, { lastDay: "2026-05-01", reason: "Resigned" });
+  assert.equal(sep.status, 200, JSON.stringify(sep.body));
+  const back = await call("POST", `/workers/${hired.body.workerId}/rehire`, { payGroup: "site", startDate: "2026-06-01", rate: "1800", rateKind: "flat_weekly" });
+  assert.equal(back.status, 201, JSON.stringify(back.body));
+});
+
 run("separate: closes the stint and assignment, marks the person separated, tells the Site Manager, leaves the crew", async () => {
   const bad = await call("POST", `/workers/${ids.w1}/separate`, { lastDay: "2026-02-01", reason: "Resigned" });
   assert.equal(bad.status, 409, "a last day before the start date");
