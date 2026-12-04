@@ -77,7 +77,8 @@ dbTest("the four pay groups are seeded and worker codes count W-0001, W-0002..."
     const a = await newWorker(c, "Worker A");
     const b = await newWorker(c, "Worker B");
     assert.match(a.workercode, /^W-\d{4,}$/);
-    assert.equal(Number(b.workercode.slice(2)), Number(a.workercode.slice(2)) + 1);
+    // A sequence is shared by every connection: test files running at the same time can take numbers in between, so only the order is certain.
+    assert.ok(Number(b.workercode.slice(2)) > Number(a.workercode.slice(2)), "codes only go up");
   });
 });
 

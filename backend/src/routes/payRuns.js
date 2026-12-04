@@ -12,6 +12,10 @@
 //   POST   /:id/return               { comment } Submitted -> Returned (GM)
 //   POST   /:id/release              Approved -> Released: payslips are locked (HR)
 //   POST   /:id/paid                 mark every payslip paid (HR)
+//   GET    /:id/payslips.pdf         every payslip, four to a page (HR, GM; Released or Paid runs)
+//   GET    /payslips/:id.pdf         one payslip (HR, GM)
+//   GET    /:id/received/:projectId.pdf   who receives what on one site, with signatures (HR, GM; PM of that project)
+//   GET    /:id/cash-summary.pdf     cash per site and how many bills and coins to prepare (HR, GM)
 //   POST   /payslips/:id/received-photo  multipart photo of the signed received sheet -> { receivedPhotoKey } (HR, Released run)
 //   POST   /payslips/:id/paid        { receivedPhotoKey? } mark one payslip paid (HR)
 const express = require("express");
@@ -29,6 +33,7 @@ const { centavosToPesos, dayInput } = require("../lib/workforceRules");
 const { ensurePeriod, buildDraft, planRun, MANUAL_KINDS, GROUPS_BUILT } = require("../lib/payRuns");
 const { uploadBuffer, keyFromPublicUrl, getSignedReadUrl } = require("../lib/r2");
 const { inspectUpload } = require("../lib/fileSafety");
+const pdfs = require("../lib/payslipPdf");
 
 const HR = "HR & Payroll Officer";
 const GM = "General Manager";
@@ -167,6 +172,54 @@ router.get("/:id", requireRole(HR, GM, PM), wrap(async (req, res) => {
   const detail = await runDetail({ query }, id, req.user);
   if (req.user.role === PM && detail.payslips.length === 0) throw httpError(403, "None of the work in this pay run is on your projects");
   res.json(detail);
+}));
+
+// ---------- the printed papers (R4) ----------
+
+async function pdfData(runId) {
+  const data = await pdfs.loadRunData({ query }, runId);
+  if (!data) throw httpError(404, "Pay run not found");
+  if (!["Released", "Paid"].includes(data.run.status)) throw httpError(409, "These papers can be printed once the pay run is released.");
+  return data;
+}
+async function sendPdf(req, res, runId, document, doc, filename) {
+  const buffer = await pdfs.renderPdf(doc);
+  await recordAudit({ query }, { actor: req.user, action: "pay_run_pdf_printed", entityType: "PayRun", entityId: runId, details: { document } });
+  res.set({ "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${filename}"`, "Cache-Control": "private, no-store" });
+  res.send(buffer);
+}
+
+router.get("/:id/payslips.pdf", requireRole(HR, GM), wrap(async (req, res) => {
+  const id = uuid(req.params.id, { field: "id", label: "Pay run" });
+  const data = await pdfData(id);
+  await sendPdf(req, res, id, "payslips", pdfs.payslipsDoc(data), `payslips-${data.run.startDate}.pdf`);
+}));
+
+router.get("/payslips/:id.pdf", requireRole(HR, GM), wrap(async (req, res) => {
+  const payslipId = uuid(req.params.id, { field: "id", label: "Payslip" });
+  const owner = await query("SELECT runId FROM payslips WHERE payslipId = $1", [payslipId]);
+  if (owner.rowCount === 0) throw httpError(404, "Payslip not found");
+  const data = await pdfData(owner.rows[0].runid);
+  await sendPdf(req, res, data.run.runId, "payslip", pdfs.workerPayslipDoc(data, payslipId), `payslip-${data.run.startDate}.pdf`);
+}));
+
+router.get("/:id/received/:projectId.pdf", requireRole(HR, GM, PM), wrap(async (req, res) => {
+  const id = uuid(req.params.id, { field: "id", label: "Pay run" });
+  const projectId = uuid(req.params.projectId, { field: "projectId", label: "Project" });
+  if (req.user.role === PM) {
+    const own = await query("SELECT 1 FROM projects WHERE projectId = $1 AND projectManagerId = $2", [projectId, req.user.id]);
+    if (own.rowCount === 0) throw httpError(403, "You can only print the received sheet of your own projects");
+  }
+  const data = await pdfData(id);
+  const doc = pdfs.receivedSheetDoc(data, projectId);
+  if (!doc) throw httpError(404, "No one is paid on that site in this run");
+  await sendPdf(req, res, id, "received", doc, `received-${data.run.startDate}.pdf`);
+}));
+
+router.get("/:id/cash-summary.pdf", requireRole(HR, GM), wrap(async (req, res) => {
+  const id = uuid(req.params.id, { field: "id", label: "Pay run" });
+  const data = await pdfData(id);
+  await sendPdf(req, res, id, "cash_summary", pdfs.cashSummaryDoc(data), `cash-summary-${data.run.startDate}.pdf`);
 }));
 
 // ---------- building ----------

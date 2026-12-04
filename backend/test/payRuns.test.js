@@ -402,6 +402,35 @@ run("paying: one payslip at a time, a photo key is checked, the run is Paid when
   assert.equal((await call("POST", `/${runId}/paid`)).status, 409);
 });
 
+run("the printed papers: only for a released run, HR and GM (a PM only for their own site's received sheet)", async () => {
+  const raw = async (url) => {
+    const r = await fetch(`http://127.0.0.1:${server.address().port}/api/pay-runs${url}`);
+    return { status: r.status, type: r.headers.get("content-type"), body: Buffer.from(await r.arrayBuffer()) };
+  };
+  const slipId = (await db.query("SELECT payslipId FROM payslips WHERE runId = $1 LIMIT 1", [runId])).rows[0].payslipid;
+  as(f.hr, "HR & Payroll Officer");
+  assert.equal((await raw(`/${f.nextRun}/payslips.pdf`)).status, 409, "a draft run cannot be printed");
+  for (const url of [`/${runId}/payslips.pdf`, `/payslips/${slipId}.pdf`, `/${runId}/received/${f.pA}.pdf`, `/${runId}/cash-summary.pdf`]) {
+    const r = await raw(url);
+    assert.equal(r.status, 200, url);
+    assert.equal(r.type, "application/pdf");
+    assert.equal(r.body.subarray(0, 5).toString(), "%PDF-");
+  }
+  assert.equal((await raw(`/${runId}/received/${f.pB}.pdf`)).status, 404, "no one is paid on that site");
+  assert.ok((await db.query("SELECT 1 FROM audit_events WHERE entityId = $1 AND action = 'pay_run_pdf_printed'", [runId])).rowCount >= 4);
+  as(f.gm, "General Manager");
+  assert.equal((await raw(`/${runId}/cash-summary.pdf`)).status, 200);
+  as(f.pm, "Project Manager");
+  assert.equal((await raw(`/${runId}/received/${f.pA}.pdf`)).status, 200, "the PM of the site");
+  assert.equal((await raw(`/${runId}/payslips.pdf`)).status, 403);
+  assert.equal((await raw(`/${runId}/cash-summary.pdf`)).status, 403);
+  assert.equal((await raw(`/payslips/${slipId}.pdf`)).status, 403);
+  as(f.pm2, "Project Manager");
+  assert.equal((await raw(`/${runId}/received/${f.pA}.pdf`)).status, 403, "another project's PM");
+  as(f.sm, "Site Manager");
+  assert.equal((await raw(`/${runId}/received/${f.pA}.pdf`)).status, 403);
+});
+
 run("teardown", async () => {
   await new Promise((r) => server.close(r));
   await db.query("ROLLBACK");
