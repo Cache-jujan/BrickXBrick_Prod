@@ -78,3 +78,10 @@ export function savedAtLabel(savedAt, now = new Date(), t, intlLocale) {
   if (t) return sameDay ? t("time.as_of", { time }) : t("time.as_of_date", { date, time });
   return sameDay ? `as of ${time}` : `as of ${date} ${time}`;
 }
+
+// The crew a Site Manager can pick from on a visit (A3), kept on the phone per project so a visit can be filled in
+// with no signal. `load` is the real request: GET /api/workforce/crew?projectId=... (names and codes, no rates).
+export const crewCacheKey = (projectId) => `crew:${projectId}`;
+export function loadCrew(projectId, userId, load, deps = {}) {
+  return withCache(crewCacheKey(projectId), userId, load, deps);
+}

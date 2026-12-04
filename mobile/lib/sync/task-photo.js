@@ -110,6 +110,40 @@ export async function uploadCheckinPhoto(projectId, photoPath) {
   throw new Error(`Photo upload failed (${result.status})`);
 }
 
+/**
+ * Upload one crew photo of a site visit (A3). Returns the server's photo KEY (attendance/<projectId>/<day>/...).
+ * Same contract as uploadCheckinPhoto: PhotoUploadRejected = retrying cannot help, plain Error = temporary.
+ */
+export async function uploadVisitPhoto(projectId, photoPath) {
+  const info = await FileSystem.getInfoAsync(photoPath);
+  if (!info.exists) {
+    throw new PhotoUploadRejected("MISSING_PHOTO", "A photo file is no longer on this phone.");
+  }
+  const result = await FileSystem.uploadAsync(`${API_URL}/api/visits/photo`, photoPath, {
+    httpMethod: "POST",
+    uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+    fieldName: "photo",
+    mimeType: mimeFromPath(photoPath),
+    parameters: { projectId },
+    headers: authHeaders(),
+  });
+  let body = {};
+  try {
+    body = JSON.parse(result.body || "{}");
+  } catch {
+    // a non-JSON error page; the status below decides
+  }
+  if (result.status >= 200 && result.status < 300 && body.photoKey) return body.photoKey;
+  if (result.status === 401) {
+    const error = new Error("Sign-in expired");
+    error.unauthorized = true;
+    throw error;
+  }
+  const code = result.status === 400 ? "MISSING_PHOTO" : CHECKIN_PHOTO_REJECT[result.status];
+  if (code) throw new PhotoUploadRejected(code, body.error || `Photo upload refused (${result.status})`);
+  throw new Error(`Photo upload failed (${result.status})`);
+}
+
 // Best effort: a file that is already gone is not an error.
 export async function deleteQueuedPhoto(path) {
   if (!path) return;

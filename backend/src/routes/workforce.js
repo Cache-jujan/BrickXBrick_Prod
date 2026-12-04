@@ -1,6 +1,7 @@
 // workforce.js (routes): the people list and what happens to a person (W2). Mounted at /api/workforce.
 //
 //   GET   /workers                      list (search by code, name, nickname; filter status, payGroup, project)
+//   GET   /crew?projectId               the crew of a project for its Site Manager (names only)
 //   GET   /projects                     open projects (id, name) for the pickers
 //   GET   /workers/:id                  one person: stints, rates, assignments
 //   POST  /workers/similar              "is this person already on the list?" (call before hiring)
@@ -106,6 +107,38 @@ router.get("/workers", canRead, wrap(async (req, res) => {
   const total = await query(`SELECT COUNT(*)::int AS n FROM (${LIST_SQL} ${clause}) x`, params);
   const rows = await query(`${LIST_SQL} ${clause} ORDER BY w.fullName, w.workerCode LIMIT ${limit} OFFSET ${offset}`, params);
   res.json({ total: total.rows[0].n, workers: rows.rows.map(listRow) });
+}));
+
+// The crew a Site Manager can pick from on a visit (A3): everyone assigned to the project today, plus people this Site
+// Manager recorded on it in the last 14 days who are still employed. Names and codes only: no rates, no money.
+router.get("/crew", requireRole("Site Manager"), wrap(async (req, res) => {
+  const projectId = uuid(req.query.projectId, { field: "projectId", label: "Project" });
+  const project = await query("SELECT siteManagerId FROM projects WHERE projectId = $1", [projectId]);
+  if (project.rowCount === 0) throw httpError(404, "Project not found");
+  if (project.rows[0].sitemanagerid !== req.user.id) throw httpError(403, "You can only see the crew of a project you are the Site Manager of");
+  const today = await todayManila();
+  const r = await query(
+    `SELECT w.workerId, w.workerCode, w.fullName, w.nickname, 'assigned' AS source
+       FROM worker_assignments a
+       JOIN workers w ON w.workerId = a.workerId
+       JOIN employment_stints s ON s.workerId = a.workerId AND s.startDate <= $2::date AND (s.endDate IS NULL OR s.endDate >= $2::date)
+      WHERE a.projectId = $1 AND a.fromDate <= $2::date AND (a.toDate IS NULL OR a.toDate >= $2::date)
+     UNION
+     SELECT w.workerId, w.workerCode, w.fullName, w.nickname, 'recent' AS source
+       FROM attendance_lines l
+       JOIN attendance_sheets sh ON sh.sheetId = l.sheetId
+       JOIN workers w ON w.workerId = l.workerId
+       JOIN employment_stints s ON s.workerId = w.workerId AND s.startDate <= $2::date AND (s.endDate IS NULL OR s.endDate >= $2::date)
+      WHERE sh.projectId = $1 AND sh.recordedBy = $3 AND sh.workDate >= $2::date - 14
+        AND NOT EXISTS (SELECT 1 FROM worker_assignments a2 WHERE a2.workerId = w.workerId AND a2.projectId = $1
+                          AND a2.fromDate <= $2::date AND (a2.toDate IS NULL OR a2.toDate >= $2::date))
+      ORDER BY fullName, workerCode`,
+    [projectId, today, req.user.id]
+  );
+  res.json({
+    projectId, today,
+    crew: r.rows.map((x) => ({ workerId: x.workerid, workerCode: x.workercode, fullName: x.fullname, nickname: x.nickname, source: x.source })),
+  });
 }));
 
 // Open projects for the Hire and Transfer pickers: id and name only (HR cannot read /api/projects, and no money is sent).

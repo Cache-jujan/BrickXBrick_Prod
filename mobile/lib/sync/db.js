@@ -119,6 +119,27 @@ export function initDb() {
       last_server_seen_at TEXT
     );
   `);
+  // Site visits (Site Manager, A3): the check-in and the crew sheet together. The photos are files in the documents
+  // folder (photo_paths); server_photo_keys fills in as each one uploads. `payload` is the visit as the person filled it
+  // in (check-in, lines with photo numbers); sync swaps the photo numbers for the server's keys.
+  exec(`
+    CREATE TABLE IF NOT EXISTS offline_visits (
+      client_id         TEXT PRIMARY KEY NOT NULL,
+      user_id           TEXT NOT NULL,
+      project_id        TEXT NOT NULL,
+      visit             TEXT NOT NULL,
+      work_date         TEXT NOT NULL,
+      captured_at       TEXT NOT NULL,
+      payload           TEXT NOT NULL,
+      photo_paths       TEXT NOT NULL DEFAULT '[]',
+      server_photo_keys TEXT NOT NULL DEFAULT '[]',
+      created_at        TEXT NOT NULL,
+      sync_status       TEXT NOT NULL DEFAULT 'PENDING',
+      error_code        TEXT,
+      error_message     TEXT,
+      last_server_seen_at TEXT
+    );
+  `);
   // Offline-first (app opens and shows your work with no connection):
   //   app_kv        small settings, e.g. the saved sign-in
   //   api_cache     the last answer the server gave for each screen, per user
@@ -205,13 +226,15 @@ export function purgeExpired() {
   run("DELETE FROM offline_task_updates WHERE created_at < ? AND sync_status != 'PENDING';", [cutoff]);
   run("DELETE FROM offline_scans WHERE created_at < ? AND sync_status != 'PENDING';", [cutoff]);
   run("DELETE FROM offline_checkins WHERE created_at < ? AND sync_status != 'PENDING';", [cutoff]);
+  run("DELETE FROM offline_visits WHERE created_at < ? AND sync_status != 'PENDING';", [cutoff]);
   // Labels: synced ones leave the "Recently synced" list after 72 hours; a label
   // whose item is no longer queued and never synced (replaced, dismissed) goes now.
   run("DELETE FROM sync_labels WHERE synced_at IS NOT NULL AND synced_at < ?;", [cutoff]);
   run(
     `DELETE FROM sync_labels WHERE synced_at IS NULL AND item_id NOT IN (
        SELECT uuid FROM offline_expenses UNION SELECT update_id FROM offline_task_updates
-       UNION SELECT client_id FROM offline_checkins UNION SELECT scan_id FROM offline_scans);`
+       UNION SELECT client_id FROM offline_checkins UNION SELECT client_id FROM offline_visits
+       UNION SELECT scan_id FROM offline_scans);`
   );
 }
 
@@ -305,10 +328,11 @@ export function evaluateEnqueue({
 // May one more entry be queued right now? Counts ALL queues, so the 100-entry
 // and 72-hour rules cannot drift apart. Pass replacingTaskId when a new task
 // submission will replace that task's pending one (so it does not count twice).
-export function canEnqueue({ replacingTaskId = null, replacingCheckinId = null, now = Date.now() } = {}) {
+export function canEnqueue({ replacingTaskId = null, replacingCheckinId = null, replacingVisitId = null, now = Date.now() } = {}) {
   if (!db) return { allowed: false, reason: "NO_DB", message: "Offline storage is not ready yet." };
   const skip = replacingTaskId ?? "";
   const skipCheckin = replacingCheckinId ?? "";
+  const skipVisit = replacingVisitId ?? "";
   const row = first(
     `SELECT COUNT(*) AS c, MIN(created_at) AS oldest FROM (
        SELECT created_at FROM offline_expenses WHERE status = 'pending'
@@ -320,8 +344,11 @@ export function canEnqueue({ replacingTaskId = null, replacingCheckinId = null, 
        UNION ALL
        SELECT created_at FROM offline_checkins
         WHERE sync_status = 'PENDING' AND client_id != ?
+       UNION ALL
+       SELECT created_at FROM offline_visits
+        WHERE sync_status = 'PENDING' AND client_id != ?
      );`,
-    [skip, skipCheckin]
+    [skip, skipCheckin, skipVisit]
   );
   return evaluateEnqueue({ pendingCount: row?.c ?? 0, oldestCreatedAt: row?.oldest ?? null, now });
 }
@@ -663,6 +690,115 @@ export function dismissRejectedCheckin(clientId) {
   if (!db) return [];
   const row = first("SELECT photo_paths FROM offline_checkins WHERE client_id = ? AND sync_status = 'REJECTED';", [clientId]);
   run("DELETE FROM offline_checkins WHERE client_id = ? AND sync_status = 'REJECTED';", [clientId]);
+  return row ? JSON.parse(row.photo_paths || "[]") : [];
+}
+
+// site visits (Site Manager, A3)
+// One pending visit per person, project, day and kind of visit: saving it again replaces the waiting one. OT visits
+// may repeat, so each of them is its own entry.
+
+const parseVisitRow = (row) => ({
+  ...row,
+  payload: JSON.parse(row.payload || "{}"),
+  photo_paths: JSON.parse(row.photo_paths || "[]"),
+  server_photo_keys: JSON.parse(row.server_photo_keys || "[]"),
+});
+
+/**
+ * @param {{ clientId: string, userId: string, projectId: string, visit: string, workDate: string,
+ *           capturedAt: string, payload: object, photoPaths?: string[] }} v
+ * @returns {{ queued: boolean, reason?: string, message?: string, replacedPhotoPaths?: string[] }}
+ */
+export function queueVisit({ clientId, userId, projectId, visit, workDate, capturedAt, payload, photoPaths = [] }) {
+  if (!db) return { queued: false, reason: "NO_DB", message: "Offline storage is not ready yet." };
+  purgeExpired();
+  const older = visit === "OT" ? null : first(
+    `SELECT client_id, photo_paths FROM offline_visits
+      WHERE user_id = ? AND project_id = ? AND work_date = ? AND visit = ? AND sync_status = 'PENDING';`,
+    [userId, projectId, workDate, visit]
+  );
+  const gate = canEnqueue({ replacingVisitId: older ? older.client_id : null });
+  if (!gate.allowed) return { queued: false, reason: gate.reason, message: gate.message };
+
+  guarded((d) => {
+    d.execSync("BEGIN;");
+    try {
+      if (older) d.runSync("DELETE FROM offline_visits WHERE client_id = ?;", [older.client_id]);
+      d.runSync(
+        `INSERT INTO offline_visits
+           (client_id, user_id, project_id, visit, work_date, captured_at, payload, photo_paths, created_at, sync_status, last_server_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?);`,
+        [clientId, userId, projectId, visit, workDate, capturedAt, JSON.stringify(payload), JSON.stringify(photoPaths),
+          new Date().toISOString(), lastServerSeenNow()]
+      );
+      d.execSync("COMMIT;");
+    } catch (error) {
+      try {
+        d.execSync("ROLLBACK;");
+      } catch {
+        // the connection itself is gone; nothing to roll back
+      }
+      throw error;
+    }
+  });
+  return { queued: true, replacedPhotoPaths: older ? JSON.parse(older.photo_paths || "[]") : [] };
+}
+
+export function getPendingVisitCount() {
+  if (!db) return 0;
+  const row = first("SELECT COUNT(*) as c FROM offline_visits WHERE sync_status = 'PENDING';");
+  return row ? row.c : 0;
+}
+
+/** @param {string | null} [userId] */
+export function getPendingVisits(userId = null) {
+  if (!db) return [];
+  return all(
+    `SELECT * FROM offline_visits WHERE sync_status = 'PENDING' AND (? IS NULL OR user_id = ?) ORDER BY created_at ASC;`,
+    [userId, userId]
+  ).map(parseVisitRow);
+}
+
+export function setVisitPhotoKeys(clientId, keys) {
+  if (!db) return;
+  run("UPDATE offline_visits SET server_photo_keys = ? WHERE client_id = ?;", [JSON.stringify(keys), clientId]);
+}
+
+export function markVisitSynced(clientId) {
+  if (!db) return;
+  run("UPDATE offline_visits SET sync_status = 'SYNCED' WHERE client_id = ?;", [clientId]);
+}
+
+export function markVisitRejected(clientId, code, message) {
+  if (!db) return;
+  run(
+    "UPDATE offline_visits SET sync_status = 'REJECTED', error_code = ?, error_message = ? WHERE client_id = ?;",
+    [code || "UNKNOWN", message || "Rejected by server", clientId]
+  );
+}
+
+// Delete synced rows; returns their photo paths so the caller can delete the files.
+export function purgeSyncedVisits() {
+  if (!db) return [];
+  const paths = all("SELECT photo_paths FROM offline_visits WHERE sync_status = 'SYNCED';").flatMap((row) => JSON.parse(row.photo_paths || "[]"));
+  run("DELETE FROM offline_visits WHERE sync_status = 'SYNCED';");
+  return paths;
+}
+
+/** @param {string | null} [userId] */
+export function getRejectedVisits(userId = null) {
+  if (!db) return [];
+  return all(
+    `SELECT * FROM offline_visits WHERE sync_status = 'REJECTED' AND (? IS NULL OR user_id = ?) ORDER BY created_at DESC;`,
+    [userId, userId]
+  ).map(parseVisitRow);
+}
+
+// The user has seen the rejection. Returns the photo paths to delete.
+export function dismissRejectedVisit(clientId) {
+  if (!db) return [];
+  const row = first("SELECT photo_paths FROM offline_visits WHERE client_id = ? AND sync_status = 'REJECTED';", [clientId]);
+  run("DELETE FROM offline_visits WHERE client_id = ? AND sync_status = 'REJECTED';", [clientId]);
   return row ? JSON.parse(row.photo_paths || "[]") : [];
 }
 
