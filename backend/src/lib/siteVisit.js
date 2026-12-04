@@ -227,7 +227,10 @@ function lineOut(r) {
     workerId: r.workerid, workerCode: r.workercode, fullName: r.fullname, present: r.present,
     regularHours: num(r.regularhours), otHours: num(r.othours), lateMinutes: r.lateminutes,
     notAssignedHere: r.notassignedhere, noOtPhoto: r.nootphoto,
-    status: r.needshrreview ? "needs_review" : "counted", reviewReason: r.reviewreason,
+    // 'corrected' (D1): an upheld dispute added a correction. The original hours above stay as they were recorded.
+    status: r.correctionreason ? "corrected" : r.needshrreview ? "needs_review" : "counted",
+    reviewReason: r.correctionreason || r.reviewreason,
+    ...(r.lineid ? { lineId: r.lineid } : {}),
   };
 }
 
@@ -447,8 +450,9 @@ async function loadSheets(client, where, params) {
   const ids = sheets.rows.map((s) => s.sheetid);
   const lines = ids.length
     ? await client.query(
-        `SELECT l.sheetId, l.workerId, w.workerCode, w.fullName, l.present, l.regularHours, l.otHours, l.lateMinutes,
-                l.notAssignedHere, l.noOtPhoto, l.needsHrReview, l.reviewReason
+        `SELECT l.lineId, l.sheetId, l.workerId, w.workerCode, w.fullName, l.present, l.regularHours, l.otHours, l.lateMinutes,
+                l.notAssignedHere, l.noOtPhoto, l.needsHrReview, l.reviewReason,
+                (SELECT c.reason FROM attendance_corrections c WHERE c.attendanceLineId = l.lineId ORDER BY c.createdAt DESC LIMIT 1) AS correctionReason
            FROM attendance_lines l JOIN workers w ON w.workerId = l.workerId
           WHERE l.sheetId = ANY($1::uuid[]) ORDER BY w.fullName`, [ids])
     : { rows: [] };

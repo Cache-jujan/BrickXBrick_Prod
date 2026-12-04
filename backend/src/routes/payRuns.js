@@ -39,6 +39,7 @@ const { lastReleasedPeriodEnd } = require("../lib/payAdjustments");
 const { uploadBuffer, keyFromPublicUrl, getSignedReadUrl } = require("../lib/r2");
 const { inspectUpload } = require("../lib/fileSafety");
 const pdfs = require("../lib/payslipPdf");
+const disputes = require("../lib/disputes");
 const payExcel = require("../lib/payExcel");
 
 const HR = "HR & Payroll Officer";
@@ -475,6 +476,7 @@ router.post("/:id/release", requireRole(HR), wrap(async (req, res) => {
     await client.query("UPDATE payslips SET locked = TRUE WHERE runId = $1", [id]);
     await client.query("UPDATE pay_runs SET status = 'Released', releasedAt = NOW(), releasedBy = $2 WHERE runId = $1", [id, req.user.id]);
     await audit(client, req, run, "pay_run_released", "Approved", "Released");
+    await disputes.closeForRun(client, id, req.user); // an upheld dispute whose correction this run pays is now closed
     // "Payslips ready" for the people of the sites in this run. No amounts in the message.
     const people = await client.query(
       `SELECT DISTINCT pr.siteManagerId, pr.projectManagerId FROM payslip_lines pl

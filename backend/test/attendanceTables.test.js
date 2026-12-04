@@ -147,7 +147,7 @@ run("insert-only: lines, photos and tags cannot be updated, deleted or truncated
   const gone = /insert-only/;
   await refused("UPDATE attendance_lines SET regularHours = 9 WHERE sheetId = $1", [s], gone);
   await refused("DELETE FROM attendance_lines WHERE sheetId = $1", [s], gone);
-  await refused("TRUNCATE attendance_lines", [], gone);
+  await refused("TRUNCATE attendance_lines", [], /insert-only|cannot truncate/); // attendance_corrections (D1) now points at it
   await refused("UPDATE attendance_sheet_photos SET photoKey = 'other' WHERE photoId = $1", [photo], gone);
   await refused("DELETE FROM attendance_sheet_photos WHERE photoId = $1", [photo], gone);
   await refused("TRUNCATE attendance_sheet_photos", [], /insert-only|cannot truncate/);
