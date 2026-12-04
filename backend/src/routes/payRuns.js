@@ -6,7 +6,8 @@
 //   GET    /:id                      one run with its payslips and lines (PM: only lines of their projects)
 //   POST   /build                    { payGroup, periodStart } build or rebuild the draft of a period (HR)
 //   POST   /final                   { workerId } a separated person's final pay run, in a run of its own (HR)
-//   POST   /:id/lines                { payslipId, kind, label, amount, reason } add a manual line in a Draft (HR)
+//   PATCH  /:id/week-number          { weekNumber } the Week# on the payslips (HR, Draft only)
+//   POST   /:id/lines              { payslipId, kind, label, amount, reason } add a manual line in a Draft (HR)
 //   DELETE /:id/lines/:lineId        remove a manual line in a Draft (HR)
 //   POST   /:id/submit               Draft -> Submitted (HR)
 //   POST   /:id/approve              Submitted -> Approved (GM)
@@ -33,7 +34,7 @@ const { notify, activeGeneralManagerIds } = require("../lib/notify");
 const { getPayrollSettings } = require("../lib/payrollSettings");
 const { centavosToPesos, dayInput } = require("../lib/workforceRules");
 const cashAdvances = require("../lib/cashAdvances");
-const { ensurePeriod, buildDraft, planRun, addDays, MANUAL_KINDS, GROUPS_BUILT } = require("../lib/payRuns");
+const { ensurePeriod, buildDraft, planRun, weekNumberOf, addDays, MANUAL_KINDS, GROUPS_BUILT } = require("../lib/payRuns");
 const { lastReleasedPeriodEnd } = require("../lib/payAdjustments");
 const { uploadBuffer, keyFromPublicUrl, getSignedReadUrl } = require("../lib/r2");
 const { inspectUpload } = require("../lib/fileSafety");
@@ -140,7 +141,7 @@ async function runDetail(client, id, user) {
   }
   const head = {
     runId: run.runid, status: run.status, payGroup: run.paygroup, startDate: run.startdate, endDate: run.enddate, payday: run.payday,
-    kind: run.finalworkerid ? "final" : "regular", finalWorkerId: run.finalworkerid || null,
+    kind: run.finalworkerid ? "final" : "regular", finalWorkerId: run.finalworkerid || null, weekNumber: await weekNumberOf(client, run.periodid),
     builtAt: tstamp(run.builtat), submittedAt: tstamp(run.submittedat), approvedAt: tstamp(run.approvedat), releasedAt: tstamp(run.releasedat),
     paidAt: tstamp(run.paidat), returnComment: run.returncomment,
   };
@@ -338,6 +339,23 @@ router.post("/final", requireRole(HR), wrap(async (req, res) => {
 }));
 
 const SIGNED = /^-?\d{1,9}(?:\.\d{1,2})?$/;
+
+// HR can change the Week# printed on the payslips while the run is a Draft.
+router.patch("/:id/week-number", requireRole(HR), wrap(async (req, res) => {
+  const id = uuid(req.params.id, { field: "id", label: "Pay run" });
+  const rawWeek = String(req.body?.weekNumber ?? "").trim();
+  if (!/^\d{1,2}$/.test(rawWeek) || Number(rawWeek) < 1 || Number(rawWeek) > 60) throw new InputError("Week# must be a whole number from 1 to 60", "weekNumber");
+  const week = Number(rawWeek);
+  await withTransaction(async (client) => {
+    const run = await lockRun(client, id);
+    needStatus(run, "Draft");
+    const period = (await client.query("SELECT p.periodId, p.weekNumber FROM pay_runs r JOIN pay_periods p USING (periodId) WHERE r.runId = $1", [id])).rows[0];
+    const before = period.weeknumber ?? (await weekNumberOf(client, period.periodid));
+    await client.query("UPDATE pay_periods SET weekNumber = $2 WHERE periodId = $1", [period.periodid, week]);
+    await recordAudit(client, { actor: req.user, action: "pay_run_week_number_changed", entityType: "PayRun", entityId: id, field: "weekNumber", oldValue: String(before), newValue: String(week) });
+  });
+  res.json(await runDetail({ query }, id, req.user));
+}));
 
 router.post("/:id/lines", requireRole(HR), wrap(async (req, res) => {
   const id = uuid(req.params.id, { field: "id", label: "Pay run" });

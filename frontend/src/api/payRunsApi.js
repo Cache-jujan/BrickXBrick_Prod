@@ -91,3 +91,9 @@ export async function buildFinalPay(workerId) {
   const { data } = await apiClient.post("/api/pay-runs/final", { workerId });
   return data;
 }
+
+// PATCH /api/pay-runs/:id/week-number { weekNumber } -> the run (HR, Draft only)
+export async function setWeekNumber(id, weekNumber) {
+  const { data } = await apiClient.patch(`/api/pay-runs/${id}/week-number`, { weekNumber });
+  return data;
+}

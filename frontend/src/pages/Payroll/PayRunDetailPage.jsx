@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   getPayRun, buildPayRun, addPayRunLine, removePayRunLine, submitPayRun, approvePayRun, returnPayRun, releasePayRun,
-  markPayRunPaid, markPayslipPaid, uploadReceivedPhoto, openPayRunFile,
+  markPayRunPaid, markPayslipPaid, uploadReceivedPhoto, openPayRunFile, setWeekNumber,
 } from "../../api/payRunsApi";
 import { extractErrorMessage } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -133,6 +133,22 @@ function SourceCell({ line }) {
     return <Link className="pr-link" to={`/attendance?week=${line.workDate}&project=${line.projectId}`}>{t("pr.src.attendance_line")}</Link>;
   }
   return <span className="pr-source">{t(`pr.src.${line.sourceType}`)}{line.reason ? `: ${line.reason}` : ""}</span>;
+}
+
+// Week# on the payslips: the count of released runs this year + 1. HR can type another number while the run is a Draft.
+function WeekNumber({ run, canEdit, onSave }) {
+  const { t } = useLocale();
+  const [value, setValue] = useState(String(run.weekNumber ?? ""));
+  useEffect(() => { setValue(String(run.weekNumber ?? "")); }, [run.weekNumber]);
+  if (!canEdit) return <span>{t("pr.week_no")}: {run.weekNumber ?? "—"}</span>;
+  const valid = /^\d{1,2}$/.test(value) && Number(value) >= 1 && Number(value) <= 60;
+  return (
+    <span className="pr-week">
+      <label htmlFor="pr-week-input">{t("pr.week_no")}:</label>
+      <input id="pr-week-input" className="pr-week-input" inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={!valid} />
+      <Button variant="ghost" disabled={!valid || Number(value) === run.weekNumber} onClick={() => onSave(Number(value))}>{t("pr.week_save")}</Button>
+    </span>
+  );
 }
 
 // The payslip side panel: every line, and where it came from.
@@ -297,6 +313,7 @@ export function PayRunDetailPage() {
           <div className="pr-meta">
             <span>{periodLabel(run)}</span><RunStatus status={run.status} />
             <span>{t("pr.payday")}: {new Date(`${run.payday}T00:00:00Z`).toLocaleDateString("en-PH", { timeZone: "UTC", month: "short", day: "numeric" })}</span>
+            {!isPm && <WeekNumber run={run} canEdit={isHr && run.status === "Draft"} onSave={(n) => step(() => setWeekNumber(id, n))} />}
           </div>
         </div>
         <div className="pr-actions">

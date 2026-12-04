@@ -161,6 +161,33 @@ run("build: each payslip equals payCalc on the attendance, with source ids, at e
   for (const p of res.body.payslips) for (const l of p.lines.filter((x) => x.kind !== "rounding")) assert.ok(l.sourceIds.length > 0 || l.sourceType === "manual", `${p.fullName} ${l.kind}`);
 });
 
+run("Week# = released site runs this year + 1, stored on the period; HR can change it in a Draft only", async () => {
+  as(f.hr, "HR & Payroll Officer");
+  const released = (await db.query(
+    `SELECT COUNT(*)::int AS n FROM pay_runs r JOIN pay_periods p USING (periodId)
+      WHERE p.payGroup = 'site' AND p.finalWorkerId IS NULL AND r.status IN ('Released', 'Paid') AND EXTRACT(YEAR FROM p.startDate) = 2026`
+  )).rows[0].n;
+  const first = await call("GET", `/${runId}`);
+  assert.equal(first.body.run.weekNumber, released + 1);
+  assert.equal((await db.query("SELECT weekNumber FROM pay_periods p JOIN pay_runs r USING (periodId) WHERE r.runId = $1", [runId])).rows[0].weeknumber, released + 1, "stored when built");
+  assert.equal((await call("PATCH", `/${runId}/week-number`, { weekNumber: 0 })).status, 400);
+  assert.equal((await call("PATCH", `/${runId}/week-number`, { weekNumber: "x" })).status, 400);
+  const changed = await call("PATCH", `/${runId}/week-number`, { weekNumber: 12 });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  assert.equal(changed.body.run.weekNumber, 12);
+  const again = await call("POST", "/build", { payGroup: "site", periodStart: "2026-03-04" });
+  assert.equal(again.body.run.weekNumber, 12, "a rebuild keeps what HR typed");
+  const data = await require("../src/lib/payslipPdf").loadRunData(db, runId);
+  assert.equal(data.run.weekNumber, 12);
+  as(f.gm, "General Manager");
+  assert.equal((await call("PATCH", `/${runId}/week-number`, { weekNumber: 3 })).status, 403);
+  as(f.pm, "Project Manager");
+  assert.equal((await call("PATCH", `/${runId}/week-number`, { weekNumber: 3 })).status, 403);
+  const audited = await db.query("SELECT oldValue, newValue FROM audit_events WHERE action = 'pay_run_week_number_changed' AND entityId = $1", [runId]);
+  assert.equal(audited.rowCount, 1);
+  assert.equal(audited.rows[0].newvalue, "12");
+});
+
 run("warnings: no rate, needs HR review, sheets not acknowledged", async () => {
   as(f.hr, "HR & Payroll Officer");
   const r = await call("GET", `/${runId}`);

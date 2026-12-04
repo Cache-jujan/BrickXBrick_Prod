@@ -48,6 +48,24 @@ async function ensurePeriod(client, group, date) {
   return r.rows[0];
 }
 
+/**
+ * The Week# of a period: released (or paid) regular runs of the same pay group that started earlier in the same calendar
+ * year, plus one. A stored number (HR may type another while the run is a Draft) wins.
+ */
+async function weekNumberOf(client, periodId) {
+  const r = await client.query(
+    `SELECT p.weekNumber,
+            (SELECT COUNT(*)::int FROM pay_runs r2 JOIN pay_periods p2 USING (periodId)
+              WHERE p2.payGroup = p.payGroup AND p2.finalWorkerId IS NULL AND r2.status IN ('Released', 'Paid')
+                AND p2.periodId <> p.periodId
+                AND EXTRACT(YEAR FROM p2.startDate) = EXTRACT(YEAR FROM p.startDate)) + 1 AS counted
+       FROM pay_periods p WHERE p.periodId = $1`,
+    [periodId]
+  );
+  if (r.rowCount === 0) return null;
+  return r.rows[0].weeknumber ?? r.rows[0].counted;
+}
+
 const stintAt = (stints, date) => stints.find((s) => s.startdate <= date && (!s.enddate || s.enddate >= date)) || null;
 const rateAt = (rates, date) => { let hit = null; for (const r of rates) if (r.effectivedate <= date) hit = r; return hit; };
 // Cash advances are no longer typed in: the ledger (CA1) decides what a run deducts.
@@ -238,9 +256,11 @@ function sourceTypeOf(line, meta) {
 
 /** Rebuild a Draft: the slips are deleted and worked out again; manual lines and open adjustments are carried over. */
 async function buildDraft(client, runId, actor) {
-  const locked = await client.query("SELECT status FROM pay_runs WHERE runId = $1 FOR UPDATE", [runId]);
+  const locked = await client.query("SELECT status, periodId FROM pay_runs WHERE runId = $1 FOR UPDATE", [runId]);
   if (locked.rowCount === 0) throw httpError(404, "Pay run not found");
   if (locked.rows[0].status !== "Draft") throw httpError(409, "Only a draft pay run can be rebuilt");
+  // The Week# is fixed the first time the run is built; a rebuild keeps what is stored (and what HR typed).
+  await client.query("UPDATE pay_periods SET weekNumber = $2 WHERE periodId = $1 AND weekNumber IS NULL", [locked.rows[0].periodid, await weekNumberOf(client, locked.rows[0].periodid)]);
 
   const plan = await planRun(client, runId); // reads the manual lines and the adjustments before they are cleared
   await client.query(
@@ -286,4 +306,4 @@ async function buildDraft(client, runId, actor) {
   return { slips: plan.slips.length, warnings: plan.warnings.filter((w) => w.code !== "stale_attendance") };
 }
 
-module.exports = { periodFor, ensurePeriod, planRun, buildDraft, addDays, MANUAL_KINDS, GROUPS_BUILT };
+module.exports = { periodFor, ensurePeriod, weekNumberOf, planRun, buildDraft, addDays, MANUAL_KINDS, GROUPS_BUILT };

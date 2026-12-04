@@ -47,16 +47,6 @@ function splitDenominations(centavos) {
 }
 const denominationTotal = (split) => DENOMINATIONS.reduce((s, { value, kind }) => s + split[`${kind}${value}`] * value, 0);
 
-function isoWeek(day) {
-  const [y, m, d] = day.split("-").map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  const dow = (date.getUTCDay() + 6) % 7;
-  date.setUTCDate(date.getUTCDate() - dow + 3); // the Thursday of this week
-  const firstThursday = new Date(Date.UTC(date.getUTCFullYear(), 0, 4));
-  const week = 1 + Math.round(((date - firstThursday) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
-  return { week, year: date.getUTCFullYear() };
-}
-
 function periodText(start, end) {
   const [sy, sm, sd] = start.split("-").map(Number);
   const [ey, em, ed] = end.split("-").map(Number);
@@ -107,7 +97,9 @@ function hourRows(label, lines) {
 
 function payslipBlock(slip, run) {
   const g = groupLines(slip);
-  const { week, year } = isoWeek(run.startDate);
+  // Week# = released runs of the pay group this year + 1 (stored on the period; HR can change it in a Draft). Not the ISO week.
+  const week = run.weekNumber ?? "";
+  const year = run.startDate.slice(0, 4);
   const widths = ["*", 28, 44, 38, 52];
   const rows = [
     [{ text: "PAYSLIP", bold: true, fontSize: 10, colSpan: 5, margin: [2, 0, 2, 0] }, {}, {}, {}, {}],
@@ -253,10 +245,11 @@ function cashSummaryDoc(data) {
 /** A released run as the builders want it. `client` is the pool or a transaction client. */
 async function loadRunData(client, runId) {
   const run = (await client.query(
-    `SELECT r.runId, r.status, p.payGroup, p.startDate::text AS startdate, p.endDate::text AS enddate, p.payday::text AS payday
+    `SELECT r.runId, r.status, p.periodId, p.payGroup, p.startDate::text AS startdate, p.endDate::text AS enddate, p.payday::text AS payday
        FROM pay_runs r JOIN pay_periods p USING (periodId) WHERE r.runId = $1`, [runId]
   )).rows[0];
   if (!run) return null;
+  const weekNumber = await require("./payRuns").weekNumberOf(client, run.periodid);
   const slips = (await client.query(
     `SELECT ps.payslipId, ps.workerId, w.workerCode, w.fullName, ps.grossCentavos, ps.deductionsCentavos, ps.netCentavos,
             ps.caBalanceAfterCentavos,
@@ -292,10 +285,10 @@ async function loadRunData(client, runId) {
     };
     return slip;
   });
-  return { run: { runId: run.runid, status: run.status, payGroup: run.paygroup, startDate: run.startdate, endDate: run.enddate, payday: run.payday }, slips: out };
+  return { run: { runId: run.runid, status: run.status, payGroup: run.paygroup, startDate: run.startdate, endDate: run.enddate, payday: run.payday, weekNumber }, slips: out };
 }
 
 module.exports = {
-  COMPANY, DENOMINATIONS, splitDenominations, denominationTotal, siteOf, cashSummary, receivedRows, isoWeek, periodText, amount, php,
+  COMPANY, DENOMINATIONS, splitDenominations, denominationTotal, siteOf, cashSummary, receivedRows, periodText, amount, php,
   payslipsDoc, workerPayslipDoc, receivedSheetDoc, cashSummaryDoc, loadRunData, renderPdf,
 };

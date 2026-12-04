@@ -67,7 +67,7 @@ test("every envelope of a many-worker run adds up, and the per-site counts add u
 test("a payslip follows the sheet's field order and hides every zero line", () => {
   const data = runFromFixture(1);
   const slip = { ...data.slips[0], lines: data.slips[0].lines.filter((l) => l.kind !== "ot" && l.kind !== "late" && l.kind !== "cash_advance") };
-  const doc = pdf.payslipsDoc({ ...data, slips: [slip] });
+  const doc = pdf.payslipsDoc({ ...data, run: { ...data.run, weekNumber: 5 }, slips: [slip] });
   const txt = textOf(doc);
   const order = ["PAYSLIP", "Employee:", "Position:", "Week#:", "Period:", "Earnings", "Regular pay", "Total", "Deductions", "Total Deductions", "NET PAY", "Prepared by", "Received by"];
   let at = -1;
@@ -76,7 +76,7 @@ test("a payslip follows the sheet's field order and hides every zero line", () =
   assert.ok(!txt.includes('"CA"') && !txt.includes('"Late"') && !txt.includes('"OT"'), "zero lines are hidden");
   assert.ok(!/Holiday/i.test(txt));
   assert.ok(!txt.includes("CA balance"), "no CA balance line until CA1 provides one");
-  assert.ok(txt.includes("2 of 2026"), "5 Jan 2026 is in ISO week 2");
+  assert.ok(txt.includes("5 of 2026"), "Week# is the stored count of released runs + 1, not the ISO week (which is 2)");
   assert.ok(txt.includes("January 5 - 10, 2026"));
 });
 
