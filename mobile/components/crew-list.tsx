@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect, type Href } from "expo-router";
 
 import { StateCard } from "@/components/state-card";
 import { StatusChip } from "@/components/status-chip";
@@ -68,6 +68,12 @@ export function CrewList() {
                         <Text style={styles.personSub}>{[w.nickname, w.workerCode].filter(Boolean).join(" · ")}</Text>
                       </View>
                       {w.source !== "assigned" ? <StatusChip label={t("sv.not_assigned_here")} tone="amber" /> : null}
+                      <Pressable
+                        onPress={() => router.push({ pathname: "/site-manager/advance-request", params: { workerId: w.workerId, projectId: p.projectId, name: w.fullName } } as Href)}
+                        style={styles.ask} accessibilityRole="button" accessibilityLabel={t("cam.ask_for", { name: w.fullName })}
+                      >
+                        <Text style={styles.askText}>{t("cam.ask")}</Text>
+                      </Pressable>
                     </View>
                   ))}
                 </>
@@ -90,5 +96,7 @@ const styles = StyleSheet.create({
   empty: { fontFamily: FONT.regular, fontSize: 14, color: COLORS.muted, padding: 14, paddingTop: 0 },
   person: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
   personName: { fontFamily: FONT.semibold, fontSize: 16, color: COLORS.heading },
+  ask: { minHeight: MIN_TAP, justifyContent: "center", paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: COLORS.primary },
+  askText: { fontFamily: FONT.semibold, fontSize: 13, color: COLORS.primary },
   personSub: { fontFamily: FONT.regular, fontSize: 13, color: COLORS.muted },
 });

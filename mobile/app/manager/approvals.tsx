@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 
+import { AdvanceApprovals } from "@/components/advance-approvals";
 import { AppButton } from "@/components/app-button";
 import { MainHeader } from "@/components/main-header";
 import { Screen } from "@/components/screen";
@@ -17,11 +18,13 @@ import { useNetwork } from "@/lib/sync/network-context";
 
 // Approvals (R3): pay runs waiting for the General Manager. Totals, the number of workers and the warnings count only:
 // no per-worker amounts on the phone. Only the General Manager can approve or return; HR sees what is waiting.
-// EXTENSION POINT: cash advance requests (CA2) add their own list above or below the pay runs, with their own card.
+// Cash advance requests (CA2) are listed below the pay runs by AdvanceApprovals (Project Manager: their projects; General Manager: all).
 export default function ManagerApprovals() {
   const { t } = useLocale();
   const { isOnline } = useNetwork();
   const canAct = getSession()?.user.role === "General Manager";
+  const canDecideAdvances = canAct || getSession()?.user.role === "Project Manager";
+  const hasAdvances = false; // the empty card below only shows when there are no pay runs; advances add their own heading
   const [runs, setRuns] = useState<PayRunRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -61,7 +64,7 @@ export default function ManagerApprovals() {
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}>
         {!runs && !error ? <StateCard kind="loading" /> : null}
         {error && !runs ? <StateCard kind={isOnline ? "error" : "offline"} title={t("sv.err_title")} body={error} onRetry={() => load()} /> : null}
-        {runs && runs.length === 0 ? <StateCard kind="empty" title={t("mgr.approvals_empty_title")} body={t("mgr.approvals_empty_body")} /> : null}
+        {runs && runs.length === 0 && !hasAdvances ? <StateCard kind="empty" title={t("mgr.approvals_empty_title")} body={t("mgr.approvals_empty_body")} /> : null}
         {(runs ?? []).map((r) => (
           <View key={r.runId} style={styles.card}>
             <Text style={styles.title}>{t("mgr.pay_run_title", { group: t(`pr.group.${r.payGroup}`) })}</Text>
@@ -88,6 +91,7 @@ export default function ManagerApprovals() {
             {!canAct ? <Text style={styles.sub}>{t("mgr.pay_gm_only")}</Text> : null}
           </View>
         ))}
+        {canDecideAdvances ? <AdvanceApprovals /> : null}
       </ScrollView>
     </Screen>
   );

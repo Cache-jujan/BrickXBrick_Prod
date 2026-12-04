@@ -44,6 +44,10 @@ const META: Record<string, Meta> = {
   PayRunApproved:        { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.pay_run_approved" },
   PayRunReturned:        { icon: "xmark.circle.fill", bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.pay_run_returned" },
   PayRunReleased:        { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.pay_run_released" },
+  CashAdvanceRequested:  { icon: "folder.fill",       bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.cash_advance_requested" },
+  CashAdvanceApproved:   { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.cash_advance_approved" },
+  CashAdvanceRejected:   { icon: "xmark.circle.fill", bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.cash_advance_rejected" },
+  CashAdvanceReleased:   { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.cash_advance_released" },
   ProjectAssigned:       { icon: "folder.fill",      bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.project_assigned" },
   ProjectActivated:      { icon: "arrow.up.forward.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.project_activated" },
   ReceiptScanReady:      { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.scan_ready" },
@@ -136,6 +140,10 @@ export function routeForNotification(n: AppNotification, role: MobileRole): Href
   if (type === "AttendanceSheet" && role === "Site Manager") {
     // A flag on a visit: History in the Visits tab shows it with the PM's comment.
     return "/site-manager/visits" as Href;
+  }
+  if (type === "CashAdvance" && role === "Site Manager") {
+    // The answer to a request: the Requests segment of the Visits tab lists it with its status.
+    return "/site-manager/visits?tab=advances" as Href;
   }
   if (type === "ReceiptScan") {
     // A finished receipt scan: the Purchaser's Turn In tab lists them; a Site Manager's receipts are on the Receipt tab.

@@ -8,12 +8,42 @@ import { Card } from "../../components/ui/Card";
 import { BackLink } from "../../components/ui/BackLink";
 import { extractErrorMessage } from "../../api/client";
 import { getWorker, listOpenProjects } from "../../api/workforceApi";
+import { peso as ledgerPeso } from "../../utils/money";
+import { getWorkerLedger } from "../../api/cashAdvancesApi";
 import { RehireDialog, TransferDialog, SeparateDialog, RateDialog } from "./WorkerDialogs";
 import { pesosForDisplay, SEPARATION_REASONS, todayString } from "./workforceUi";
 import "./Workforce.css";
 
 const TABS = ["employment", "rates", "assignments", "attendance", "payslips", "advances", "disputes"];
-const COMING = ["attendance", "payslips", "advances", "disputes"];
+const COMING = ["attendance", "payslips", "disputes"];
+
+function AdvancesTab({ workerId }) {
+  const { t, formatDate } = useLocale();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    getWorkerLedger(workerId).then(setData).catch((err) => setError(extractErrorMessage(err, t("ca.err_load"))));
+  }, [workerId, t]);
+  if (error) return <Banner tone="error" title={error} />;
+  if (!data) return <p className="dashboard-loading">{t("pr.loading")}</p>;
+  return (
+    <Card>
+      <p className="wf-ledger-balance">{t("ca.balance")}: <strong>{ledgerPeso(data.balance)}</strong>{data.pendingRequests ? ` · ${t("ca.pending_requests", { count: data.pendingRequests })}` : ""}</p>
+      {data.entries.length === 0 ? <Banner tone="empty" title={t("ca.none_ledger")} /> : (
+        <div className="table-scroll">
+          <table className="users-table">
+            <thead><tr><th>{t("ca.when")}</th><th>{t("ca.entry")}</th><th>{t("ca.reason")}</th><th>{t("ca.amount")}</th><th>{t("ca.balance")}</th></tr></thead>
+            <tbody>
+              {data.entries.map((e) => (
+                <tr key={e.entryId}><td>{formatDate(e.createdAt)}</td><td>{t(`ca.kind.${e.kind}`)}</td><td>{e.reason || "—"}</td><td>{ledgerPeso(e.amount)}</td><td>{ledgerPeso(e.balanceAfter)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
 
 export function WorkerProfilePage() {
   const { id } = useParams();
@@ -146,6 +176,7 @@ export function WorkerProfilePage() {
             )}
           </Card>
         )}
+        {tab === "advances" && <AdvancesTab workerId={id} />}
         {COMING.includes(tab) && <Banner tone="empty" title={t("wf.coming_soon")}>{t("wf.coming_soon_body")}</Banner>}
       </div>
 

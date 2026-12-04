@@ -296,6 +296,25 @@ async function payRunStep(runId: string, step: "approve" | "return", body?: obje
 export const approvePayRun = (runId: string) => payRunStep(runId, "approve");
 export const returnPayRun = (runId: string, comment: string) => payRunStep(runId, "return", { comment });
 
+// ---- Cash advances (CA2) ----
+export type AdvanceRow = {
+  caId: string; workerId: string; workerCode: string; fullName: string; projectId: string | null; projectName: string | null;
+  requestedAt: string; requested: string; note: string | null; status: "Requested" | "Approved" | "Rejected" | "Released" | "Cancelled";
+  rejectReason: string | null; requestedByName: string | null; balance?: string; approved?: string | null; installment?: string | null;
+};
+export const fetchMyAdvances = () => getJson<{ caDay: string; isCaDay: boolean; requests: AdvanceRow[] }>("/api/cash-advances/mine", "Failed to load your cash advance requests");
+export const fetchPendingAdvances = async () => (await getJson<{ requests: AdvanceRow[] }>("/api/cash-advances/pending", "Failed to load cash advance requests")).requests;
+async function advanceStep(path: string, body: object, fallback: string) {
+  const res = await apiFetch(`${API_URL}/api/cash-advances${path}`, { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `${fallback} (${res.status})`);
+  return data as AdvanceRow;
+}
+export const requestAdvance = (body: { workerId: string; projectId: string; amount: string; note?: string }) => advanceStep("", body, "The request could not be sent");
+export const approveAdvance = (id: string, body: { amount?: string; installment?: string }) => advanceStep(`/${id}/approve`, body, "The request could not be approved");
+export const rejectAdvance = (id: string, reason: string) => advanceStep(`/${id}/reject`, { reason }, "The request could not be rejected");
+export const cancelAdvance = (id: string) => advanceStep(`/${id}/cancel`, {}, "The request could not be withdrawn");
+
 export async function fetchActiveProjects(): Promise<Project[]> {
   const res = await apiFetch(`${API_URL}/api/projects?status=Active`, {
     headers: authHeaders(),

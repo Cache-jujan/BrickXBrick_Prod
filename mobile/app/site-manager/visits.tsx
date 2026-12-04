@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Redirect, router, useFocusEffect, type Href } from "expo-router";
+import { Redirect, router, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
 
+import { AdvanceRequests } from "@/components/advance-requests";
 import { CrewList } from "@/components/crew-list";
 import { MainHeader } from "@/components/main-header";
 import { Screen } from "@/components/screen";
@@ -39,7 +40,9 @@ export default function VisitsScreen() {
   const { t, intlLocale } = useLocale();
   const session = getSession();
   const { isOnline, pendingCount, lastSync } = useNetwork();
-  const [tab, setTab] = useState<"today" | "history" | "crew">("today");
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<"today" | "history" | "crew" | "advances">(params.tab === "advances" ? "advances" : "today");
+  useEffect(() => { if (params.tab === "advances") setTab("advances"); }, [params.tab]);
   const [today, setToday] = useState<CheckinsToday | null>(null);
   const [sheets, setSheets] = useState<VisitSheet[] | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -85,13 +88,13 @@ export default function VisitsScreen() {
   return (
     <Screen background={COLORS.bgWarm} header={<MainHeader title={t("sv.title")} />} footer={<SmBottomBar />}>
       <View style={styles.tabs} accessibilityRole="tablist">
-        {(["today", "history", "crew"] as const).map((k) => (
+        {(["today", "history", "crew", "advances"] as const).map((k) => (
           <Pressable key={k} onPress={() => setTab(k)} style={[styles.tab, tab === k && styles.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
             <Text style={[styles.tabText, tab === k && styles.tabTextOn]}>{t(`sv.tab_${k}`)}</Text>
           </Pressable>
         ))}
       </View>
-      {tab === "crew" ? <CrewList /> : <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}>
+      {tab === "crew" ? <CrewList /> : tab === "advances" ? <AdvanceRequests /> : <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}>
         {savedAt ? <Text style={styles.note}>{t("sv.saved_copy", { when: savedAtLabel(savedAt, new Date(), t, intlLocale) })}</Text> : null}
         {loading && !today && !sheets ? <StateCard kind="loading" /> : null}
         {error ? <StateCard kind={isOnline ? "error" : "offline"} title={t("sv.err_title")} body={error} onRetry={() => load()} /> : null}

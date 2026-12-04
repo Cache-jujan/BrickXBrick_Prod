@@ -124,6 +124,10 @@ export function routeForNotification(n, role) {
   if (type === "Checkin") {
     return n.checkin_projectid ? `/projects/${n.checkin_projectid}/checkins?focus=${n.relatedentityid}` : null;
   }
+  // A cash advance request opens the cash advances page (a Site Manager has no web access to it).
+  if (type === "CashAdvance") {
+    return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? "/payroll/cash-advances" : null;
+  }
   // A pay run opens its page (a Site Manager has no web access to pay).
   if (type === "PayRun") {
     return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? `/payroll/runs/${n.relatedentityid}` : null;
