@@ -358,16 +358,26 @@ router.get("/worker/:id/ledger", requireRole(HR, GM, PM), wrap(async (req, res) 
   }
   const w = await query("SELECT workerId, workerCode, fullName FROM workers WHERE workerId = $1", [workerId]);
   if (w.rowCount === 0) throw httpError(404, "Worker not found");
+  const isPm = req.user.role === PM;
+  // A Project Manager sees the entries of advances filed under their own projects (the advance itself and what was deducted from it),
+  // and the worker's current balance: not entries from other projects, opening balances or write-offs.
   const r = await query(
-    `SELECT entryId, caId, kind, amountCentavos, reason, createdAt, payslipLineId FROM cash_advance_ledger WHERE workerId = $1 ORDER BY createdAt, entryId`, [workerId]
+    `SELECT l.entryId, l.caId, l.kind, l.amountCentavos, l.reason, l.createdAt, l.payslipLineId
+       FROM cash_advance_ledger l ${isPm ? "JOIN cash_advances a ON a.caId = l.caId JOIN projects pr ON pr.projectId = a.projectId AND pr.projectManagerId = $2" : ""}
+      WHERE l.workerId = $1 ORDER BY l.createdAt, l.entryId`, isPm ? [workerId, req.user.id] : [workerId]
   );
+  const total = Number((await query("SELECT COALESCE(SUM(amountCentavos), 0) AS b FROM cash_advance_ledger WHERE workerId = $1", [workerId])).rows[0].b);
   let running = 0;
   const entries = r.rows.map((x) => {
     running += Number(x.amountcentavos);
-    return { entryId: x.entryid, caId: x.caid, kind: x.kind, amount: money(x.amountcentavos), balanceAfter: money(running), reason: x.reason, createdAt: tstamp(x.createdat), fromPayslip: Boolean(x.payslipLineId) };
+    // a running balance over only some entries would be wrong, so a Project Manager gets none
+    return { entryId: x.entryid, caId: x.caid, kind: x.kind, amount: money(x.amountcentavos), ...(isPm ? {} : { balanceAfter: money(running) }), reason: x.reason, createdAt: tstamp(x.createdat), fromPayslip: Boolean(x.payslipLineId) };
   });
-  const pending = await query("SELECT COUNT(*)::int AS n FROM cash_advances WHERE workerId = $1 AND status IN ('Requested', 'Approved')", [workerId]);
-  res.json({ worker: { workerId, workerCode: w.rows[0].workercode, fullName: w.rows[0].fullname }, balance: money(running), pendingRequests: pending.rows[0].n, entries: entries.reverse() });
+  const pending = await query(
+    `SELECT COUNT(*)::int AS n FROM cash_advances a WHERE a.workerId = $1 AND a.status IN ('Requested', 'Approved')
+        ${isPm ? "AND EXISTS (SELECT 1 FROM projects pr WHERE pr.projectId = a.projectId AND pr.projectManagerId = $2)" : ""}`, isPm ? [workerId, req.user.id] : [workerId]
+  );
+  res.json({ worker: { workerId, workerCode: w.rows[0].workercode, fullName: w.rows[0].fullname }, balance: money(total), pendingRequests: pending.rows[0].n, entries: entries.reverse() });
 }));
 
 module.exports = router;

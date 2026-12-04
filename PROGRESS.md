@@ -135,9 +135,10 @@ Checked: import preview/commit are HR only (tests: GM, PM, SM, Purchaser, Admin 
 - Low: a Site Manager can upload photos for their own Active project that no visit ever uses (same as check-in photos today); no cleanup job.
 - Low: the web screens (W3, W5) were checked by lint, build, i18n and the impeccable detector (no findings) but not clicked through in a browser here, because sign-in needs Supabase. Owner to run the manual tests.
 
-X2 final review (sessions 1-5, details in docs/plans/X2.md). No High findings; no code changed in X2. Open Medium/Low:
-- Medium: a PM sees gross, deductions and net of any worker with a line on their project (a worker split over two projects shows the other project's pay to both PMs). Allowed by session 4 decision 1; client to confirm whether the PM should see only their share.
-- Medium: a PM sees the full cash advance ledger and balance of a worker on their project, including advances under other projects. Client to confirm.
+X2 final review (sessions 1-5, details in docs/plans/X2.md). No High findings. Both Medium findings were fixed after the review (owner's instruction), one commit each:
+- FIXED (3577011): a PM saw gross, deductions and net of any worker with a line on their project. Now a PM sees only the payslip lines whose project is theirs, with their subtotal (`share`); gross, deductions, net and the lines of other projects show only for a worker whose assignment today is on one of that PM's projects (`fullView`). The run list totals follow the same rule. Site Manager, GM and HR unchanged. Tests: payRuns.test.js (limited view, no project A data leaves, then full view after a transfer). Note: the per-project "received sheet" PDF a PM can print still shows each person's net on that site (R4's prompt); not changed.
+- FIXED (this commit, see git log "fix(x2): cash advance ledger"): a PM saw the full cash advance ledger of a worker on their project. Now a PM sees only the entries of advances filed under their projects (the advance and its deductions) and the worker's current balance; no entries from other projects, opening balances or write-offs, and no running balance per entry. Test: cashAdvanceFlow.test.js.
+Open Low:
 - Low: no rate limit on /api/workforce/workers/similar, /api/workforce/import/preview, /api/visits/photo, /api/workforce/crew, /api/office-attendance/preview (owner left rate limits for X2; none added, all are role-gated).
 - Low: /api/sync takes the expense amount as a JS number (capstone code, not payroll).
 - Low: migration 090 relaxes the pay_periods check to payday >= startDate (needed for a Sunday payday moving to Saturday); a weekly period could then be inserted with a payday before its end by a bad manual insert.

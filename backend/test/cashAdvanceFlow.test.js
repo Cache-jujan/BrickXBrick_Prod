@@ -227,7 +227,24 @@ run("balances and ledgers: HR and GM see everyone; a PM only the people on their
   as(f.pm, "Project Manager");
   const mine = await call("GET", "/balances");
   assert.ok(mine.body.balances.every((b) => b.workerId === f.a || b.workerId === f.gone));
-  assert.equal((await call("GET", `/worker/${f.a}/ledger`)).body.entries[0].balanceAfter, "800.00");
+  const plain = (await call("GET", `/worker/${f.a}/ledger`)).body;
+  assert.equal(plain.balance, "800.00");
+  assert.equal(plain.entries[0].balanceAfter, undefined, "a running balance over some entries would be wrong, so a PM gets none");
+  // The same person also has an advance filed under the other project and an opening-balance entry: not for this PM to see.
+  await db.query("SAVEPOINT others");
+  const otherCa = (await db.query(
+    `INSERT INTO cash_advances (workerId, projectId, requestedBy, requestedCentavos, status, approvedBy, approvedAt, approvedCentavos, releasedBy, releasedAt)
+     VALUES ($1, $2, $3, 30000, 'Released', $3, NOW(), 30000, $3, NOW()) RETURNING caId`, [f.a, f.pB, f.hr])).rows[0].caid;
+  await db.query("INSERT INTO cash_advance_ledger (workerId, caId, kind, amountCentavos, reason, createdBy) VALUES ($1, $2, 'advance', 30000, 'Released', $3)", [f.a, otherCa, f.hr]);
+  await db.query("INSERT INTO cash_advance_ledger (workerId, kind, amountCentavos, reason, createdBy) VALUES ($1, 'correction', 5000, 'Opening balance from Excel', $2)", [f.a, f.hr]);
+  const seen = (await call("GET", `/worker/${f.a}/ledger`)).body;
+  assert.deepEqual(seen.entries.map((e) => [e.kind, e.amount]), [["advance", "800.00"]], "only entries of advances under this PM's projects");
+  assert.equal(seen.balance, "1150.00", "but the worker's current balance is the whole balance");
+  assert.equal(JSON.stringify(seen).includes(otherCa), false);
+  as(f.pm2, "Project Manager");
+  assert.equal((await call("GET", `/worker/${f.a}/ledger`)).status, 403, "not assigned to pm2's project today");
+  as(f.pm, "Project Manager");
+  await db.query("ROLLBACK TO SAVEPOINT others");
   // a person who used to be on the PM's project but moved on is no longer theirs to look at
   await db.query("SAVEPOINT moved");
   await db.query("UPDATE worker_assignments SET toDate = '2026-01-31' WHERE workerId = $1", [f.a]);
