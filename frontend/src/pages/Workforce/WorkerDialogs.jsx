@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/Button";
 import { Field } from "../../components/ui/Field";
 import { Banner } from "../../components/ui/Banner";
@@ -12,6 +12,12 @@ import "./WorkerDialogs.css";
 
 function Dialog({ titleKey, titleId, onClose, children }) {
   const { t } = useLocale();
+  // Escape closes the dialog, like clicking outside it.
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div className="modal-overlay" role="presentation" onClick={onClose}>
       <div className="modal wf-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>

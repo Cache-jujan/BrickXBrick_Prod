@@ -17,7 +17,7 @@ Update this file at the end of every item and session.
 ## Sessions
 
 - [x] Session 1: Foundation (B1, B2, B4, B5, W1, W2, W4) - all done on branch session-1, owner to review
-- [ ] Session 2: Workforce screens and site attendance backend (W3, W5, A1, A2, A3)
+- [x] Session 2: Workforce screens and site attendance backend (W3, W5, A1, A2, A3) - W3, A1, A2, A3 done; W5 BLOCKED-INPUT (built on a generic layout); on branch session-2, owner to review
 - [ ] Session 3: Phone, attendance review and push (A4, A5, P1, P2)
 - [ ] Session 4: Money (R1, R2, R3, R4, R5, CA1, CA2, CA3)
 - [ ] Session 5: Disputes, office pay, reports and final pass (D1, D2, D3, O1, O2, X1, X2)
@@ -104,3 +104,9 @@ Session 1 review (access per role, PM scoping, money, uploads, float math). No H
 - Low: a PM's project audit view shows hire/transfer/separation rows of workers on their own project (worker name, last day, reason). No money. ACCEPTED by the owner.
 - Low: HR cannot call /api/projects, so the Activity log project filter was empty for HR. FIXED: read-only GET /api/audit/projects (GM and HR, id, name, status only, no money); Activity log uses it. Test in auditRead.test.js.
 - Low: no rate limit on /api/workforce/workers/similar (name search by HR/GM only). Stays for X2 (owner decision).
+
+Session 2 review (workforce screens, import, attendance tables, visits, sync, crew list). No High findings.
+Checked: import preview/commit are HR only (tests: GM, PM, SM, Purchaser, Admin get 403); the upload goes through the extension, size, zip-bomb and macro checks (inspectUpload only handles images and PDF) and is never stored; every confirmed row is re-validated on the server and all-or-nothing; visits: only the project's Site Manager can record or upload (403 otherwise), photo keys must be attendance/<own project>/..., a PM sees and reviews only own projects (tests), no response to a Site Manager has a rate or peso word (tests), crew list has names only, hours are never money (no float math on pay); all SQL parameterised; attendance rows are insert-only by trigger (12 tests); the project filter list for HR returns names only.
+- Low: no rate limit on /api/workforce/import/preview (HR only), /api/visits/photo or /api/workforce/crew; X2 can add one.
+- Low: a Site Manager can upload photos for their own Active project that no visit ever uses (same as check-in photos today); no cleanup job.
+- Low: the web screens (W3, W5) were checked by lint, build, i18n and the impeccable detector (no findings) but not clicked through in a browser here, because sign-in needs Supabase. Owner to run the manual tests.
