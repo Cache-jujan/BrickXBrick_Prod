@@ -159,10 +159,16 @@ dbTest("the migration can run a second time without error", async () => {
   const { Client } = require("pg");
   const client = new Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
+  // Run in a throwaway schema: the migration's ALTER and CREATE TRIGGER statements take exclusive locks on their tables, and
+  // on the real tables they deadlocked with the other test files that run at the same time on this database.
   try {
+    await client.query("DROP SCHEMA IF EXISTS w1_rerun CASCADE; CREATE SCHEMA w1_rerun");
+    await client.query("SET search_path = w1_rerun, public");
     await client.query(fs.readFileSync(MIGRATION, "utf8"));
     await client.query(fs.readFileSync(MIGRATION, "utf8"));
   } finally {
+    await client.query("RESET search_path").catch(() => {});
+    await client.query("DROP SCHEMA IF EXISTS w1_rerun CASCADE").catch(() => {});
     await client.end();
   }
 });
