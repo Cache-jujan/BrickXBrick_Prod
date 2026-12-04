@@ -193,6 +193,14 @@ Open Low:
 - BLOCKED-INPUT: none new. The tracker tab for opening balances is not in inputs/ (owner types them on the Opening balances tab).
 - Owner before session 5: run the manual tests of R3, R4, R5, CA2, CA3 in the Items table (web and phone); `npm install` in mobile if not done; confirm the defaults below.
 
+## HR home (branch hr-home, from session-5)
+
+- The HR & Payroll home (`/hr`, was the B4 "coming soon" placeholder) is now HR's daily overview: six cards, each with a count and a link: Pay runs (site week status: Not built / Draft / Submitted / Returned / Approved / Released / Paid, plus the office and OJT runs of the current period, with "Build this week" for HR when the site week has no run), Attendance (visits this week with a phone clock warning, sent late, or a line over the double-pay limit), Cash advances (waiting for approval, waiting for release), Disputes (with HR, overdue), Office attendance (incomplete days in the current period), Workforce (active workers per pay group, workers with no rate). The GM opens the same page read only (no build shortcut).
+- Backend: `GET /api/hr/overview` (HR and GM only; PM, Site Manager, Purchaser and Admin get 403). Counts only: no names or money (a test checks the response text). It reuses `periodFor`, `mondayOf`, `getPayrollSettings` (`dispute_age_days`, `office_paydays`) and the same flags, statuses and states the other screens use. Files: backend lib/hrOverview.js, routes/hrOverview.js, server.js, test/hrOverview.test.js (5 tests: counts change by the right amounts, NotBuilt, roles); web pages/HR/HRHomePage.jsx + .css, api/hrOverviewApi.js; i18n `hrh.*` (en, ceb, fil; the old `hr.coming_soon_*` keys are gone).
+- Manual test: sign in as HR: the Home shows the six cards; file a cash advance request from a phone and refresh: "waiting for approval" goes up by one and the card links to Cash advances. Sign in as the GM: same page, no "Build this week". Not run in a browser here.
+- Defaults chosen: "this week" is Monday to Sunday (the visit week); a visit counts once even if it has several problems; "overdue" counts disputes in any clock state (PM verification, HR, escalated) past `dispute_age_days`, while "with HR" counts only the WithHR state; "workers with no rate" means an active worker with no rate that has begun; the double-pay count is lines marked for HR review.
+- UI skills: the impeccable detector found nothing (regex rules only); the frontend-design review kept the existing stat-card look and tokens and added a card-specific accessible label to each link.
+
 ## Session 5 recheck (2026-12-04)
 
 - Tests: backend 1260 pass (local database jjcr_dev), mobile 254 pass, web lint, build and `npm run i18n:check` clean. `npm run migrate` twice on the local database: second run "nothing to apply" (090 re-checked).
