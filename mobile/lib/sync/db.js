@@ -140,6 +140,23 @@ export function initDb() {
       last_server_seen_at TEXT
     );
   `);
+  // Disputes (Site Manager, D2): a claim saved on the phone. At most one photo file; its server key fills in when it uploads.
+  exec(`
+    CREATE TABLE IF NOT EXISTS offline_disputes (
+      client_id        TEXT PRIMARY KEY NOT NULL,
+      user_id          TEXT NOT NULL,
+      worker_id        TEXT NOT NULL,
+      type             TEXT NOT NULL,
+      work_date        TEXT,
+      payload          TEXT NOT NULL,
+      photo_path       TEXT,
+      server_photo_key TEXT,
+      created_at       TEXT NOT NULL,
+      sync_status      TEXT NOT NULL DEFAULT 'PENDING',
+      error_code       TEXT,
+      error_message    TEXT
+    );
+  `);
   // Offline-first (app opens and shows your work with no connection):
   //   app_kv        small settings, e.g. the saved sign-in
   //   api_cache     the last answer the server gave for each screen, per user
@@ -227,6 +244,7 @@ export function purgeExpired() {
   run("DELETE FROM offline_scans WHERE created_at < ? AND sync_status != 'PENDING';", [cutoff]);
   run("DELETE FROM offline_checkins WHERE created_at < ? AND sync_status != 'PENDING';", [cutoff]);
   run("DELETE FROM offline_visits WHERE created_at < ? AND sync_status != 'PENDING';", [cutoff]);
+  run("DELETE FROM offline_disputes WHERE created_at < ? AND sync_status != 'PENDING';", [cutoff]);
   // Labels: synced ones leave the "Recently synced" list after 72 hours; a label
   // whose item is no longer queued and never synced (replaced, dismissed) goes now.
   run("DELETE FROM sync_labels WHERE synced_at IS NOT NULL AND synced_at < ?;", [cutoff]);
@@ -234,6 +252,7 @@ export function purgeExpired() {
     `DELETE FROM sync_labels WHERE synced_at IS NULL AND item_id NOT IN (
        SELECT uuid FROM offline_expenses UNION SELECT update_id FROM offline_task_updates
        UNION SELECT client_id FROM offline_checkins UNION SELECT client_id FROM offline_visits
+       UNION SELECT client_id FROM offline_disputes
        UNION SELECT scan_id FROM offline_scans);`
   );
 }
@@ -347,6 +366,8 @@ export function canEnqueue({ replacingTaskId = null, replacingCheckinId = null, 
        UNION ALL
        SELECT created_at FROM offline_visits
         WHERE sync_status = 'PENDING' AND client_id != ?
+       UNION ALL
+       SELECT created_at FROM offline_disputes WHERE sync_status = 'PENDING'
      );`,
     [skip, skipCheckin, skipVisit]
   );
@@ -800,6 +821,107 @@ export function dismissRejectedVisit(clientId) {
   const row = first("SELECT photo_paths FROM offline_visits WHERE client_id = ? AND sync_status = 'REJECTED';", [clientId]);
   run("DELETE FROM offline_visits WHERE client_id = ? AND sync_status = 'REJECTED';", [clientId]);
   return row ? JSON.parse(row.photo_paths || "[]") : [];
+}
+
+// disputes (Site Manager, D2)
+// The same dispute (worker, type, day) waiting twice is replaced, so a double tap files one.
+
+const parseDisputeRow = (row) => ({ ...row, payload: JSON.parse(row.payload || "{}") });
+
+/**
+ * @param {{ clientId: string, userId: string, workerId: string, type: string, workDate?: string|null, payload: object, photoPath?: string|null }} d
+ * @returns {{ queued: boolean, reason?: string, message?: string, replacedPhotoPath?: string|null }}
+ */
+export function queueDispute({ clientId, userId, workerId, type, workDate = null, payload, photoPath = null }) {
+  if (!db) return { queued: false, reason: "NO_DB", message: "Offline storage is not ready yet." };
+  purgeExpired();
+  const older = first(
+    `SELECT client_id, photo_path FROM offline_disputes
+      WHERE user_id = ? AND worker_id = ? AND type = ? AND IFNULL(work_date, '') = ? AND sync_status = 'PENDING';`,
+    [userId, workerId, type, workDate ?? ""]
+  );
+  if (!older) {
+    const gate = canEnqueue();
+    if (!gate.allowed) return { queued: false, reason: gate.reason, message: gate.message };
+  }
+  guarded((d) => {
+    d.execSync("BEGIN;");
+    try {
+      if (older) d.runSync("DELETE FROM offline_disputes WHERE client_id = ?;", [older.client_id]);
+      d.runSync(
+        `INSERT INTO offline_disputes (client_id, user_id, worker_id, type, work_date, payload, photo_path, created_at, sync_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING');`,
+        [clientId, userId, workerId, type, workDate, JSON.stringify(payload), photoPath, new Date().toISOString()]
+      );
+      d.execSync("COMMIT;");
+    } catch (error) {
+      try {
+        d.execSync("ROLLBACK;");
+      } catch {
+        // the connection itself is gone; nothing to roll back
+      }
+      throw error;
+    }
+  });
+  return { queued: true, replacedPhotoPath: older ? older.photo_path : null };
+}
+
+export function getPendingDisputeCount() {
+  if (!db) return 0;
+  const row = first("SELECT COUNT(*) as c FROM offline_disputes WHERE sync_status = 'PENDING';");
+  return row ? row.c : 0;
+}
+
+/** @param {string | null} [userId] */
+export function getPendingDisputes(userId = null) {
+  if (!db) return [];
+  return all(
+    `SELECT * FROM offline_disputes WHERE sync_status = 'PENDING' AND (? IS NULL OR user_id = ?) ORDER BY created_at ASC;`,
+    [userId, userId]
+  ).map(parseDisputeRow);
+}
+
+export function setDisputePhotoKey(clientId, key) {
+  if (!db) return;
+  run("UPDATE offline_disputes SET server_photo_key = ? WHERE client_id = ?;", [key, clientId]);
+}
+
+export function markDisputeSynced(clientId) {
+  if (!db) return;
+  run("UPDATE offline_disputes SET sync_status = 'SYNCED' WHERE client_id = ?;", [clientId]);
+}
+
+export function markDisputeRejected(clientId, code, message) {
+  if (!db) return;
+  run(
+    "UPDATE offline_disputes SET sync_status = 'REJECTED', error_code = ?, error_message = ? WHERE client_id = ?;",
+    [code || "UNKNOWN", message || "Rejected by server", clientId]
+  );
+}
+
+// Delete synced rows; returns their photo paths so the caller can delete the files.
+export function purgeSyncedDisputes() {
+  if (!db) return [];
+  const paths = all("SELECT photo_path FROM offline_disputes WHERE sync_status = 'SYNCED' AND photo_path IS NOT NULL;").map((r) => r.photo_path);
+  run("DELETE FROM offline_disputes WHERE sync_status = 'SYNCED';");
+  return paths;
+}
+
+/** @param {string | null} [userId] */
+export function getRejectedDisputes(userId = null) {
+  if (!db) return [];
+  return all(
+    `SELECT * FROM offline_disputes WHERE sync_status = 'REJECTED' AND (? IS NULL OR user_id = ?) ORDER BY created_at DESC;`,
+    [userId, userId]
+  ).map(parseDisputeRow);
+}
+
+// The user has seen the rejection. Returns the photo path to delete.
+export function dismissRejectedDispute(clientId) {
+  if (!db) return null;
+  const row = first("SELECT photo_path FROM offline_disputes WHERE client_id = ? AND sync_status = 'REJECTED';", [clientId]);
+  run("DELETE FROM offline_disputes WHERE client_id = ? AND sync_status = 'REJECTED';", [clientId]);
+  return row ? row.photo_path : null;
 }
 
 // small settings (the saved sign-in)

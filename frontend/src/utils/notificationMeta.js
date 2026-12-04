@@ -132,6 +132,10 @@ export function routeForNotification(n, role) {
   if (type === "PayRun") {
     return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? `/payroll/runs/${n.relatedentityid}` : null;
   }
+  // A dispute opens the disputes page (a Site Manager has no web access).
+  if (type === "Dispute") {
+    return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? "/payroll/disputes" : null;
+  }
   // A visit that needs checking (HR) lands on the attendance grid, filtered to what is flagged.
   if (type === "AttendanceSheet") {
     return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? "/attendance?flagged=1" : null;

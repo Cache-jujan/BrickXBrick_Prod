@@ -12,6 +12,7 @@ const MAP = {
   "@/lib/sync/server-clock": here("../server-clock.js"),
   "@/lib/sync/messages": here("../messages.js"),
   "@/lib/sync/site-visit": here("../site-visit.js"),
+  "@/lib/sync/dispute": here("../dispute.js"),
   "@/lib/sync/offline-cache": here("../offline-cache.js"),
 };
 

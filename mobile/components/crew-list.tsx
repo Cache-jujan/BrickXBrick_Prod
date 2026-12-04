@@ -74,6 +74,12 @@ export function CrewList() {
                       >
                         <Text style={styles.askText}>{t("cam.ask")}</Text>
                       </Pressable>
+                      <Pressable
+                        onPress={() => router.push({ pathname: "/site-manager/dispute", params: { workerId: w.workerId, projectId: p.projectId, name: w.fullName } } as Href)}
+                        style={styles.ask} accessibilityRole="button" accessibilityLabel={t("dsp.file_for", { name: w.fullName })}
+                      >
+                        <Text style={styles.askText}>{t("dsp.disputes_tab")}</Text>
+                      </Pressable>
                     </View>
                   ))}
                 </>
@@ -94,7 +100,7 @@ const styles = StyleSheet.create({
   count: { fontFamily: FONT.medium, fontSize: 13, color: COLORS.muted },
   note: { fontFamily: FONT.medium, fontSize: 12, color: COLORS.amberText, paddingHorizontal: 14, paddingBottom: 6 },
   empty: { fontFamily: FONT.regular, fontSize: 14, color: COLORS.muted, padding: 14, paddingTop: 0 },
-  person: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
+  person: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
   personName: { fontFamily: FONT.semibold, fontSize: 16, color: COLORS.heading },
   ask: { minHeight: MIN_TAP, justifyContent: "center", paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: COLORS.primary },
   askText: { fontFamily: FONT.semibold, fontSize: 13, color: COLORS.primary },

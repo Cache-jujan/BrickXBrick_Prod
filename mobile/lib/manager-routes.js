@@ -10,7 +10,7 @@ export const MANAGER_TABS = ["index", "attendance", "approvals", "disputes", "ac
 // Notification entity types by the tab that handles them.
 export const ATTENDANCE_TYPES = ["AttendanceSheet", "Checkin"];
 export const APPROVAL_TYPES = ["PayRun", "CashAdvance"];
-export const DISPUTE_TYPES = []; // D2 adds "Dispute" here
+export const DISPUTE_TYPES = ["Dispute"];
 
 /** The route for a manager-role notification, or null for "mark read only". n.relatedentitytype / relatedentityid. */
 export function managerRouteForNotification(n, role) {

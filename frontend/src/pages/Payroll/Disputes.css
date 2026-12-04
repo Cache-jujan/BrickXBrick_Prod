@@ -1,0 +1,16 @@
+.dsp-badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dsp-state { display: inline-block; padding: 2px var(--space-2); border-radius: 999px; font-size: var(--text-xs); font-weight: 600; background: var(--color-surface-muted); color: var(--color-ink); border: 1px solid var(--color-border); }
+.dsp-state-Upheld { color: var(--color-success); }
+.dsp-state-Denied { color: var(--color-danger); }
+.dsp-age { font-size: var(--text-xs); color: var(--color-ink-soft); font-variant-numeric: tabular-nums; }
+.dsp-age-overdue { color: var(--color-danger); font-weight: 700; }
+.dsp-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.dsp-compare section { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); display: grid; gap: var(--space-2); align-content: start; }
+.dsp-compare h3, .pr-drawer h3 { font-size: var(--text-md); margin: 0; }
+.dsp-claim { margin: 0; font-size: var(--text-md); }
+.dsp-photos { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.dsp-photo { max-width: 100%; max-height: 14rem; border-radius: var(--radius-sm); object-fit: cover; }
+.dsp-timeline { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); font-size: var(--text-sm); }
+.dsp-estimate { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-3) 0; }
+.dsp-check { display: inline-flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+@media (max-width: 720px) { .dsp-compare { grid-template-columns: 1fr; } }

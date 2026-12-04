@@ -35,3 +35,10 @@ test("hours text shows hours and overtime only, never money", () => {
   assert.equal(hoursText({ regularHours: null, otHours: 3 }), "3 OT");
   assert.equal(hoursText({ regularHours: null, otHours: null }), "");
 });
+
+test("a dispute notice opens the Disputes tab for managers", async () => {
+  const { managerRouteForNotification } = await import("../../manager-routes.js");
+  for (const role of ["Project Manager", "General Manager", "HR & Payroll Officer"]) {
+    assert.equal(managerRouteForNotification({ relatedentitytype: "Dispute" }, role), "/manager/disputes", role);
+  }
+});

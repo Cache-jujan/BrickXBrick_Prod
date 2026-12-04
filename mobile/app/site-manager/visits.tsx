@@ -4,6 +4,7 @@ import { Redirect, router, useFocusEffect, useLocalSearchParams, type Href } fro
 
 import { AdvanceRequests } from "@/components/advance-requests";
 import { CrewList } from "@/components/crew-list";
+import { DisputeRequests } from "@/components/dispute-requests";
 import { MainHeader } from "@/components/main-header";
 import { Screen } from "@/components/screen";
 import { SmBottomBar } from "@/components/sm-bottom-bar";
@@ -41,8 +42,9 @@ export default function VisitsScreen() {
   const session = getSession();
   const { isOnline, pendingCount, lastSync } = useNetwork();
   const params = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<"today" | "history" | "crew" | "advances">(params.tab === "advances" ? "advances" : "today");
-  useEffect(() => { if (params.tab === "advances") setTab("advances"); }, [params.tab]);
+  const [tab, setTab] = useState<"today" | "history" | "crew" | "advances" | "disputes">(params.tab === "advances" ? "advances" : params.tab === "disputes" ? "disputes" : "today");
+  useEffect(() => { if (params.tab === "advances" || params.tab === "disputes") setTab(params.tab); }, [params.tab]);
+  const [openSheet, setOpenSheet] = useState<string | null>(null);
   const [today, setToday] = useState<CheckinsToday | null>(null);
   const [sheets, setSheets] = useState<VisitSheet[] | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -88,13 +90,13 @@ export default function VisitsScreen() {
   return (
     <Screen background={COLORS.bgWarm} header={<MainHeader title={t("sv.title")} />} footer={<SmBottomBar />}>
       <View style={styles.tabs} accessibilityRole="tablist">
-        {(["today", "history", "crew", "advances"] as const).map((k) => (
+        {(["today", "history", "crew", "advances", "disputes"] as const).map((k) => (
           <Pressable key={k} onPress={() => setTab(k)} style={[styles.tab, tab === k && styles.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
             <Text style={[styles.tabText, tab === k && styles.tabTextOn]}>{t(`sv.tab_${k}`)}</Text>
           </Pressable>
         ))}
       </View>
-      {tab === "crew" ? <CrewList /> : tab === "advances" ? <AdvanceRequests /> : <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}>
+      {tab === "crew" ? <CrewList /> : tab === "advances" ? <AdvanceRequests /> : tab === "disputes" ? <DisputeRequests /> : <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}>
         {savedAt ? <Text style={styles.note}>{t("sv.saved_copy", { when: savedAtLabel(savedAt, new Date(), t, intlLocale) })}</Text> : null}
         {loading && !today && !sheets ? <StateCard kind="loading" /> : null}
         {error ? <StateCard kind={isOnline ? "error" : "offline"} title={t("sv.err_title")} body={error} onRetry={() => load()} /> : null}
@@ -154,6 +156,26 @@ export default function VisitsScreen() {
                           {s.review ? <StatusChip label={t(s.review.decision === "Flagged" ? "sv.review_flagged" : "sv.review_ack")} tone={s.review.decision === "Flagged" ? "error" : "success"} /> : null}
                         </View>
                         {s.review?.comment ? <Text style={styles.cardSub}>{s.review.comment}</Text> : null}
+                        <Pressable onPress={() => setOpenSheet(openSheet === s.sheetId ? null : s.sheetId)} accessibilityRole="button" style={styles.linkBtn}>
+                          <Text style={styles.linkText}>{t("dsp.file_title")}</Text>
+                        </Pressable>
+                        {openSheet === s.sheetId ? s.lines.filter((l) => l.present).map((l) => (
+                          <View key={l.workerId} style={styles.lineRow}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.cardTitle}>{l.fullName}</Text>
+                              <Text style={styles.cardSub}>{[l.regularHours !== null ? `${l.regularHours} h` : null, l.otHours ? `${l.otHours} OT` : null, l.status === "corrected" ? l.reviewReason : null].filter(Boolean).join(" · ")}</Text>
+                            </View>
+                            <Pressable
+                              onPress={() => router.push({
+                                pathname: "/site-manager/dispute",
+                                params: { workerId: l.workerId, projectId: s.projectId, name: l.fullName, workDate: s.workDate, type: s.visit === "OT" ? "Overtime" : "Attendance", value: String(s.visit === "OT" ? (l.otHours ?? "") : (l.regularHours ?? "")) },
+                              } as Href)}
+                              style={styles.linkBtn} accessibilityRole="button" accessibilityLabel={t("dsp.file_for", { name: l.fullName })}
+                            >
+                              <Text style={styles.linkText}>{t("dsp.disputes_tab")}</Text>
+                            </Pressable>
+                          </View>
+                        )) : null}
                       </View>
                     </View>
                   );
@@ -184,4 +206,7 @@ const styles = StyleSheet.create({
   cardSub: { fontFamily: FONT.regular, fontSize: 13, color: COLORS.muted },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chev: { fontFamily: FONT.bold, fontSize: 24, color: COLORS.muted },
+  linkBtn: { minHeight: MIN_TAP, justifyContent: "center", paddingHorizontal: 8 },
+  linkText: { fontFamily: FONT.semibold, fontSize: 14, color: COLORS.primary },
+  lineRow: { flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 6 },
 });

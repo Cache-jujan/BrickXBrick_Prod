@@ -60,6 +60,7 @@ run("setup", async () => {
   app.use(express.json());
   app.use("/api/disputes", require("../src/routes/disputes"));
   app.use("/api/pay-runs", require("../src/routes/payRuns"));
+  app.use("/api/sync", require("../src/routes/sync"));
   app.use((err, _req, res, _next) => res.status(err.status || 500).json({ error: err.message, details: err.details }));
   server = await new Promise((r) => { const s = http.createServer(app).listen(0, () => r(s)); });
 
@@ -313,6 +314,21 @@ run("who sees what: the queue by role, no money for the Site Manager, detail of 
   assert.equal((await call("GET", `/worker/${f.w}`)).status, 200);
   as(f.pm, PM);
   assert.equal((await call("GET", `/worker/${f.w}`)).status, 403);
+});
+
+run("a dispute filed offline arrives through /api/sync once, and a wrong-crew one is rejected for good", async () => {
+  as(f.sm, SM);
+  const id = "22222222-2222-4222-8222-222222222222";
+  const item = { uuid: id, type: "dispute", data: { workerId: f.w4, type: "Overtime", workDate: "2026-03-02", claimedOtHours: 2, claim: "Stayed late" } };
+  const first = await call("POST", "/", { items: [item] }, "/api/sync");
+  assert.deepEqual(first.body.syncedIds, [id], JSON.stringify(first.body));
+  const again = await call("POST", "/", { items: [item] }, "/api/sync");
+  assert.deepEqual(again.body.syncedIds, [id], "a replay reports synced");
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM disputes WHERE clientSubmissionId = $1", [id])).rows[0].n, 1, "filed once");
+  const bad = await call("POST", "/", { items: [{ uuid: "33333333-3333-4333-8333-333333333333", type: "dispute", data: { ...item.data, workerId: f.outsider } }] }, "/api/sync");
+  assert.equal(bad.body.rejected[0].code, "NOT_YOUR_CREW");
+  as(f.hr, HR);
+  assert.equal((await call("POST", "/", { items: [item] }, "/api/sync")).body.rejected[0].code, "WRONG_ROLE");
 });
 
 run("the history cannot be rewritten: events, corrections and claims are insert-only in the database", async () => {

@@ -72,7 +72,20 @@ function stampText(value) {
 }
 
 // One queue, three kinds of items, each owned by one role.
-const ROLE_FOR_TYPE = { expense: "Purchaser", task_update: "Site Manager", daily_checkin: "Site Manager", site_visit: "Site Manager" };
+const ROLE_FOR_TYPE = { expense: "Purchaser", task_update: "Site Manager", daily_checkin: "Site Manager", site_visit: "Site Manager", dispute: "Site Manager" };
+
+// A queued dispute (D2): the same rules as POST /api/disputes. `uuid` is the clientSubmissionId, so a replay returns the
+// dispute already filed and reports synced. A refusal (wrong crew, bad hours, a duplicate) is final: the phone shows why.
+async function syncDispute(user, uuid, data) {
+  const disputes = require("../lib/disputes");
+  try {
+    await withTransaction((client) => disputes.fileDispute(client, user, { ...(data || {}), clientSubmissionId: uuid }));
+  } catch (error) {
+    if (error instanceof InputError) throw new SyncReject("INVALID_FIELDS", error.message);
+    if (error && error.status >= 400 && error.status < 500) throw new SyncReject(error.status === 403 ? "NOT_YOUR_CREW" : error.status === 409 ? "DUPLICATE_DISPUTE" : "INVALID_FIELDS", error.message);
+    throw error;
+  }
+}
 
 async function alreadySynced(uuid) {
   const seen = await query("SELECT action_uuid FROM synced_actions WHERE action_uuid = $1", [uuid]);
@@ -451,6 +464,7 @@ router.post("/", async (req, res, next) => {
         if (type === "expense") await syncExpense(req.user, uuid, item.data, stamps);
         else if (type === "daily_checkin") await syncDailyCheckin(req.user, uuid, item.data, stamps);
         else if (type === "site_visit") await syncSiteVisit(req.user, uuid, item.data, stamps);
+        else if (type === "dispute") await syncDispute(req.user, uuid, item.data);
         else await syncTaskUpdate(req.user, uuid, item.data, stamps);
         syncedIds.push(uuid);
       } catch (err) {

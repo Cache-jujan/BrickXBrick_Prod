@@ -96,6 +96,7 @@ export function describeSyncedItem(item, t) {
     task_update: t ? t("sync.kind_task") : "Task update",
     daily_checkin: t ? t("sync.kind_checkin") : "Daily check-in",
     site_visit: t ? t("sync.kind_visit") : "Site visit",
+    dispute: t ? t("sync.kind_dispute") : "Dispute",
     scan: t ? t("sync.kind_scan") : "Receipt photo",
   }[item.kind] ?? (t ? t("sync.kind_item") : "Item");
   const parts = [item.title || fallback];
@@ -120,6 +121,7 @@ export function buildSyncSummary(result, t) {
   if (result.tasks.synced > 0) lines.push(count(result.tasks.synced, "sync.task") ?? `${plural(result.tasks.synced, "task update", "task updates")} sent for review`);
   if (result.checkins?.synced > 0) lines.push(count(result.checkins.synced, "sync.checkin") ?? `${plural(result.checkins.synced, "check-in", "check-ins")} sent`);
   if (result.visits?.synced > 0) lines.push(count(result.visits.synced, "sync.visit") ?? `${plural(result.visits.synced, "site visit", "site visits")} sent`);
+  if (result.disputes?.synced > 0) lines.push(count(result.disputes.synced, "sync.dispute") ?? `${plural(result.disputes.synced, "dispute", "disputes")} sent`);
   if (result.scans?.uploaded > 0) {
     lines.push(count(result.scans.uploaded, "sync.receipt") ?? `${plural(result.scans.uploaded, "receipt", "receipts")} uploaded for reading (see Scanned receipts)`);
   }

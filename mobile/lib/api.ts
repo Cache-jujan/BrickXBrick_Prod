@@ -241,7 +241,7 @@ export type CrewMember = { workerId: string; workerCode: string | null; fullName
 export type VisitConfig = { photoLimit: number; regularHours: number; otCapHours: number };
 export type VisitLineOut = {
   workerId: string; workerCode: string | null; fullName: string; present: boolean; regularHours: number | null; otHours: number | null;
-  lateMinutes: number | null; notAssignedHere: boolean; noOtPhoto: boolean; status: "counted" | "needs_review"; reviewReason: string | null;
+  lateMinutes: number | null; notAssignedHere: boolean; noOtPhoto: boolean; status: "counted" | "needs_review" | "corrected"; reviewReason: string | null;
 };
 export type VisitSheet = {
   sheetId: string; projectId: string; projectName: string; visit: "Morning" | "Midday" | "EndOfDay" | "OT"; workDate: string;
@@ -314,6 +314,34 @@ export const requestAdvance = (body: { workerId: string; projectId: string; amou
 export const approveAdvance = (id: string, body: { amount?: string; installment?: string }) => advanceStep(`/${id}/approve`, body, "The request could not be approved");
 export const rejectAdvance = (id: string, reason: string) => advanceStep(`/${id}/reject`, { reason }, "The request could not be rejected");
 export const cancelAdvance = (id: string) => advanceStep(`/${id}/cancel`, {}, "The request could not be withdrawn");
+
+// ---- Disputes (D1, D2) ----
+// The Site Manager gets words and hours only: the server leaves out every amount (claimedAmount is absent for them).
+export type DisputeState = "Filed" | "PMVerification" | "WithHR" | "Upheld" | "Denied" | "Escalated" | "Closed";
+export type DisputeRow = {
+  disputeId: string; workerId: string; workerCode: string; workerName: string; type: "Attendance" | "Overtime" | "Late" | "Pay" | "CashAdvance";
+  state: DisputeState; workDate: string | null; projectId: string | null; projectName: string | null; filedByName: string; filedAt: string;
+  claim: string; claimedHours: string | null; claimedOtHours: string | null; claimedLateMinutes: number | null; claimedAmount?: string | null;
+  note: string | null; hasPhoto: boolean; pmConfirmed: boolean | null; escalatedOnce: boolean; decisionReason: string | null;
+  stateChangedAt: string; ageDays: number; overdue: boolean;
+};
+export type DisputeDetail = DisputeRow & {
+  events: { from: DisputeState | null; to: DisputeState; comment: string | null; at: string; actorName: string }[];
+  original: {
+    line?: { present: boolean; regularHours: string | null; otHours: string | null; lateMinutes: number | null; visit: string; workDate: string; projectName: string };
+    photos?: { photoId: string; url: string | null }[]; claimPhotoUrl?: string | null;
+    correction?: { deltaRegularHours: string; deltaOtHours: string; deltaLateMinutes: number; reason: string };
+  };
+};
+export const fetchDisputes = async (state?: DisputeState) =>
+  (await getJson<{ disputes: DisputeRow[] }>(`/api/disputes${state ? `?state=${state}` : ""}`, "Failed to load disputes")).disputes;
+export const fetchDispute = (id: string) => getJson<DisputeDetail>(`/api/disputes/${id}`, "Failed to load the dispute");
+export async function transitionDispute(id: string, body: { toState: DisputeState; comment?: string; confirms?: boolean; correction?: Record<string, string> }) {
+  const res = await apiFetch(`${API_URL}/api/disputes/${id}/transition`, { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `The dispute could not be updated (${res.status})`);
+  return data as DisputeRow;
+}
 
 export async function fetchActiveProjects(): Promise<Project[]> {
   const res = await apiFetch(`${API_URL}/api/projects?status=Active`, {

@@ -13,12 +13,13 @@ import { getWorkerLedger, writeOffBalance } from "../../api/cashAdvancesApi";
 import { buildFinalPay } from "../../api/payRunsApi";
 import { Link } from "react-router-dom";
 import "../Payroll/PayRuns.css";
+import { WorkerDisputes } from "../Payroll/DisputesPage";
 import { RehireDialog, TransferDialog, SeparateDialog, RateDialog } from "./WorkerDialogs";
 import { pesosForDisplay, SEPARATION_REASONS, todayString } from "./workforceUi";
 import "./Workforce.css";
 
 const TABS = ["employment", "rates", "assignments", "attendance", "payslips", "advances", "disputes"];
-const COMING = ["attendance", "payslips", "disputes"];
+const COMING = ["attendance", "payslips"];
 
 function AdvancesTab({ workerId }) {
   const { t, formatDate } = useLocale();
@@ -227,6 +228,7 @@ export function WorkerProfilePage() {
           </Card>
         )}
         {tab === "advances" && <AdvancesTab workerId={id} />}
+        {tab === "disputes" && <WorkerDisputes workerId={id} />}
         {COMING.includes(tab) && <Banner tone="empty" title={t("wf.coming_soon")}>{t("wf.coming_soon_body")}</Banner>}
       </div>
 
