@@ -18,7 +18,7 @@ const HR = "HR & Payroll Officer";
 const PM = "Project Manager";
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
-const ENTITY_TYPES = ["Bom", "BomItem", "BomSection", "Contract", "Payment", "Expense", "Task", "User", "Project", "Setting", "Worker", "AttendanceSheet", "PayRun", "CashAdvance", "Dispute"];
+const ENTITY_TYPES = ["Bom", "BomItem", "BomSection", "Contract", "Payment", "Expense", "Task", "User", "Project", "Setting", "Worker", "AttendanceSheet", "PayRun", "CashAdvance", "Dispute", "OfficeAttendance"];
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Turn the query string into a SQL filter: { where, params }. Throws 400 on a bad value. */

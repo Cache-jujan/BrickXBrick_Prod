@@ -116,6 +116,7 @@ app.use("/api/reports", reportRoutes);            // F11 financial analytics
 app.use("/api/payroll-settings", payrollSettingsRoutes); // W4 payroll limits, editable
 app.use("/api/pay-runs", payRunsRoutes);
 app.use("/api/disputes", require("./routes/disputes")); // D1 disputes: file, verify, decide, escalate
+app.use("/api/office-attendance", require("./routes/officeAttendance")); // O1 office and OJT attendance: standard CSV, manual punches
 app.use("/api/cash-advances", require("./routes/cashAdvances")); // CA2 requests, approval, release, balances          // R2 pay runs: build, approve, release, lock
 app.use("/api/workforce/import", workforceImportRoutes); // W5 one-time masterfile import (before the general workforce router)
 app.use("/api/workforce", workforceRoutes);      // W2 workers: hire, transfer, separate, rates

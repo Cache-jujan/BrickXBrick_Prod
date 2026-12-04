@@ -37,6 +37,7 @@ import { PayrollSettingsPage } from "./pages/Payroll/PayrollSettingsPage";
 import { PayRunsPage } from "./pages/Payroll/PayRunsPage";
 import { CashAdvancesPage } from "./pages/Payroll/CashAdvancesPage";
 import { DisputesPage } from "./pages/Payroll/DisputesPage";
+import { OfficeAttendancePage } from "./pages/Payroll/OfficeAttendancePage";
 import { PayRunDetailPage } from "./pages/Payroll/PayRunDetailPage";
 import { AttendanceGridPage } from "./pages/Attendance/AttendanceGridPage";
 import { WorkforceListPage } from "./pages/Workforce/WorkforceListPage";
@@ -311,6 +312,14 @@ export default function App() {
               element={
                 <RoleRoute allow={["HR & Payroll Officer", "General Manager", "Project Manager"]}>
                   <CashAdvancesPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/payroll/office-attendance"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager"]}>
+                  <OfficeAttendancePage />
                 </RoleRoute>
               }
             />
