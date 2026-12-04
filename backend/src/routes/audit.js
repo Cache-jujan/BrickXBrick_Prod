@@ -128,4 +128,15 @@ allRouter.get("/", requireRole(GM, HR), async (req, res) => {
   }
 });
 
+// Project names for the Activity log filter. Read-only, no budget or money, so HR can use it
+// without being given the project list.
+allRouter.get("/projects", requireRole(GM, HR), async (_req, res) => {
+  try {
+    const result = await query("SELECT projectid, name, status FROM projects ORDER BY name");
+    res.json(result.rows.map((r) => ({ projectId: r.projectid, name: r.name, status: r.status })));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
 module.exports = { projectRouter, allRouter, filtersFrom, ENTITY_TYPES };

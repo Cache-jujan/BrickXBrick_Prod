@@ -62,7 +62,7 @@ Status values: DONE, PARTIAL, BLOCKED-INPUT, SKIPPED.
 
 ## Defaults to confirm
 
-Already chosen in the plan, to be confirmed with the client:
+Already chosen in the plan. All session-1 defaults below (including W2 and W4) are CONFIRMED by the owner (session-1 review, 2026-12-04):
 
 - Attendance is merged into the existing progress check-ins (one screen per visit).
 - OT entered the next morning without an OT photo is allowed and flagged for the PM.
@@ -89,6 +89,6 @@ Already chosen in the plan, to be confirmed with the client:
 (Medium and Low findings from each session's review.)
 
 Session 1 review (access per role, PM scoping, money, uploads, float math). No High findings. Checked: workforce routes are HR write / GM read, Site Manager, PM, Purchaser and Admin get 403 (tests); payroll settings PATCH is GM/HR only, PM read only (tests); rates and money appear only in worker and audit rows that GM/HR read (rate audit rows carry no projectId, so a PM's project audit view does not show them); all SQL is parameterised (list limit/offset are parsed integers); pesos become centavos by splitting text, the OT multiplier is stored as text, no float math; no upload added.
-- Low: a PM's project audit view shows hire/transfer/separation rows of workers on their own project (worker name, last day, reason). No money. Confirm this is wanted.
-- Low: HR cannot call /api/projects, so the Activity log project filter is empty for HR (see docs/plans/B5.md).
-- Low: no rate limit on /api/workforce/workers/similar (name search by HR/GM only).
+- Low: a PM's project audit view shows hire/transfer/separation rows of workers on their own project (worker name, last day, reason). No money. ACCEPTED by the owner.
+- Low: HR cannot call /api/projects, so the Activity log project filter was empty for HR. FIXED: read-only GET /api/audit/projects (GM and HR, id, name, status only, no money); Activity log uses it. Test in auditRead.test.js.
+- Low: no rate limit on /api/workforce/workers/similar (name search by HR/GM only). Stays for X2 (owner decision).

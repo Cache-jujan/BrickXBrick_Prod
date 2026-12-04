@@ -17,7 +17,8 @@ If `IMPLEMENTATION_PLAN.md` or a prompt says something different (wait for an OK
 ## Database for this build: local only
 
 - Never run `npm run migrate`, or any SQL, against the Neon database in `backend/.env`. That is the live Prod database.
-- Use the local Postgres 16 installed in WSL (no Docker): `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/jjcr_dev` for migrations and database tests. If it isn't running, start it with `sudo service postgresql start`.
+- Use the private Postgres 16 cluster in WSL (no Docker, no sudo), on port 5433 (a Windows Postgres owns 5432): `DATABASE_URL=postgresql://postgres:postgres@localhost:5433/jjcr_dev` for migrations and database tests.
+- After a restart, check it with `wsl -e bash -c 'pg_isready -h 127.0.0.1 -p 5433'`. If it is down, start it with: `wsl -e bash -c 'cd ~/pgjjcr && /usr/lib/postgresql/16/bin/pg_ctl -D data -o "-p 5433 -c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp" -l log.txt start'`.
 - Every migration must pass CI's check: a second `npm run migrate` prints "nothing to apply".
 - If the local database can't be reached, stop the database steps, write the migrations and tests anyway, and mark the item PARTIAL (needs DB run) in `PROGRESS.md`. Never fall back to the Neon database.
 

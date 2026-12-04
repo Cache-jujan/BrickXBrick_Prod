@@ -14,3 +14,9 @@ export async function getAllAudit(params = {}) {
   const { data } = await apiClient.get("/api/audit", { params });
   return data;
 }
+
+// GM and HR: project names for the Activity log filter (no money).
+export async function listAuditProjects() {
+  const { data } = await apiClient.get("/api/audit/projects");
+  return data;
+}

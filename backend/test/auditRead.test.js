@@ -73,6 +73,22 @@ test("HR does not get the per-project history (it is for the GM and the project'
   } finally { server.close(); }
 });
 
+test("the project filter list: GM and HR read names only (no money); others get 403", async () => {
+  const server = await listen();
+  try {
+    for (const role of ["General Manager", "HR & Payroll Officer"]) {
+      me = { id: "u1", role };
+      const res = await req(server, "GET", "/api/audit/projects");
+      assert.equal(res.status, 200, role);
+    }
+    assert.ok(!sqls.some((q) => /budget/i.test(q) && /FROM projects/.test(q)));
+    for (const role of ["Project Manager", "Site Manager", "Purchaser", "System Administrator"]) {
+      me = { id: "u2", role };
+      assert.equal((await req(server, "GET", "/api/audit/projects")).status, 403, role);
+    }
+  } finally { server.close(); }
+});
+
 test("the trigger that blocks edits is still in the migration (UPDATE, DELETE and TRUNCATE are refused)", () => {
   const sql = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../infra/db/migrations/071_audit_events.sql"), "utf8");
   assert.match(sql, /BEFORE UPDATE OR DELETE ON audit_events/);

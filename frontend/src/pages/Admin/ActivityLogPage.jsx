@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getAllAudit } from "../../api/auditApi";
-import { listProjects } from "../../api/projectsApi";
+import { getAllAudit, listAuditProjects } from "../../api/auditApi";
 import { AuditTrail } from "../../components/audit/AuditTrail";
 import { Field } from "../../components/ui/Field";
 import { useLocale } from "../../i18n/LocaleProvider";
@@ -29,7 +28,7 @@ export function ActivityLogPage() {
   const [to, setTo] = useState("");
 
   useEffect(() => {
-    listProjects().then((list) => setProjects(Array.isArray(list) ? list : list?.projects || [])).catch(() => setProjects([]));
+    listAuditProjects().then((list) => setProjects(Array.isArray(list) ? list : [])).catch(() => setProjects([]));
   }, []);
 
   const filters = useMemo(() => {
