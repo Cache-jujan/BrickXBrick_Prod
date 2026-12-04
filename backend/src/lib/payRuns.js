@@ -37,12 +37,12 @@ async function ensurePeriod(client, group, date) {
   const p = periodFor(group, date);
   await client.query(
     `INSERT INTO pay_periods (payGroup, startDate, endDate, payday) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (payGroup, startDate) DO NOTHING`,
+     ON CONFLICT (payGroup, startDate) WHERE finalWorkerId IS NULL DO NOTHING`,
     [group, p.startDate, p.endDate, p.payday]
   );
   const r = await client.query(
     `SELECT periodId, payGroup, startDate::text AS startdate, endDate::text AS enddate, payday::text AS payday
-       FROM pay_periods WHERE payGroup = $1 AND startDate = $2`,
+       FROM pay_periods WHERE payGroup = $1 AND startDate = $2 AND finalWorkerId IS NULL`,
     [group, p.startDate]
   );
   return r.rows[0];
@@ -56,7 +56,7 @@ const MANUAL_KINDS = ["allowance", "adjustment", "deduction"];
 /** Every payslip of the run and the warnings, from the data as it is now. Writes nothing. */
 async function planRun(client, runId) {
   const runRes = await client.query(
-    `SELECT r.runId, r.status, r.builtAt, p.periodId, p.payGroup, p.startDate::text AS startdate, p.endDate::text AS enddate
+    `SELECT r.runId, r.status, r.builtAt, p.periodId, p.payGroup, p.finalWorkerId, p.startDate::text AS startdate, p.endDate::text AS enddate
        FROM pay_runs r JOIN pay_periods p USING (periodId) WHERE r.runId = $1`,
     [runId]
   );
@@ -67,7 +67,8 @@ async function planRun(client, runId) {
   const settings = await getPayrollSettings(client);
 
   // The people: employed in this group during the period, or waiting on an adjustment.
-  const cand = await client.query(
+  const isFinal = Boolean(run.finalworkerid);
+  const cand = isFinal ? { rows: [{ workerid: run.finalworkerid }] } : await client.query(
     `SELECT DISTINCT workerId FROM employment_stints
       WHERE payGroup = $1 AND startDate <= $3::date AND (endDate IS NULL OR endDate >= $2::date)
      UNION
@@ -76,7 +77,12 @@ async function planRun(client, runId) {
       WHERE a.consumedByPayslipId IS NULL OR a.consumedByPayslipId IN (SELECT payslipId FROM payslips WHERE runId = $4)`,
     [group, start, end, runId]
   );
-  const workerIds = cand.rows.map((r) => r.workerid);
+  // A person with a final pay run over these days is paid there, not on the weekly run.
+  const finals = isFinal ? { rows: [] } : await client.query(
+    `SELECT DISTINCT finalWorkerId FROM pay_periods WHERE finalWorkerId IS NOT NULL AND startDate <= $2::date AND endDate >= $1::date`, [start, end]
+  );
+  const inFinal = new Set(finals.rows.map((r) => r.finalworkerid));
+  const workerIds = cand.rows.map((r) => r.workerid).filter((w) => !inFinal.has(w));
   if (workerIds.length === 0) return { run, slips: [], warnings: [] };
 
   const caBy = await cashAdvances.balances(client, workerIds);
@@ -165,7 +171,7 @@ async function planRun(client, runId) {
       if (st && st.paygroup === group && rate && rate.ratekind === "flat_weekly") {
         const assign = assigns.find((a) => a.fromdate <= d && (!a.todate || a.todate >= d));
         days.push({ date: d, projectId: assign?.projectid || lastProject || null, rateCentavos: Number(rate.dailyratecentavos), rateKind: "flat_weekly", sourceIds: [rate.rateid] });
-        break;
+        if (!isFinal) break; // a final run can span weeks: payCalc pays one amount per Monday-Sunday week
       }
     }
 
@@ -191,10 +197,12 @@ async function planRun(client, runId) {
     let caBalanceAfter = null;
     if (ca) {
       const planned = cashAdvances.plannedDeduction(ca);
-      const take = cashAdvances.applyFloor(slip.grossCentavos - slip.deductionsCentavos, planned, caFloor);
+      // A final run takes the whole balance, whatever the installment was; the floor still applies.
+      const wanted = isFinal ? ca.balanceCentavos : planned;
+      const take = cashAdvances.applyFloor(slip.grossCentavos - slip.deductionsCentavos, wanted, caFloor);
       if (take > 0) slip = calc([{ kind: "cash_advance", label: "Cash advance", amountCentavos: take }]);
       caBalanceAfter = ca.balanceCentavos - take;
-      if (take < planned) warn("ca_carried_forward", { ...who, plannedCentavos: planned, deductedCentavos: take, carriedCentavos: planned - take });
+      if (take < wanted) warn("ca_carried_forward", { ...who, plannedCentavos: wanted, deductedCentavos: take, carriedCentavos: wanted - take });
     }
     slips.push({ worker: who, slip, adjMeta, projectNames, caBalanceAfter });
   }

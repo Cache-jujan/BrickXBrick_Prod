@@ -249,6 +249,63 @@ router.post("/:id/release", requireRole(HR), wrap(async (req, res) => {
   res.json(caOut(row));
 }));
 
+// ---------- opening balances and write-off (CA3) ----------
+
+const OPENING_REASON = "Opening balance from Excel";
+
+// Who can be given an opening balance: everyone on the list, with the one already typed (read-only) and what they owe now.
+router.get("/opening-balances", requireRole(HR, GM), wrap(async (_req, res) => {
+  const r = await query(
+    `SELECT w.workerId, w.workerCode, w.fullName, w.status,
+            (SELECT SUM(l.amountCentavos) FROM cash_advance_ledger l WHERE l.workerId = w.workerId AND l.kind = 'correction' AND l.reason = $1) AS opening,
+            (SELECT SUM(l.amountCentavos) FROM cash_advance_ledger l WHERE l.workerId = w.workerId) AS balance
+       FROM workers w ORDER BY w.fullName, w.workerCode`, [OPENING_REASON]
+  );
+  res.json({ workers: r.rows.map((x) => ({ workerId: x.workerid, workerCode: x.workercode, fullName: x.fullname, status: x.status,
+    opening: x.opening === null ? null : money(x.opening), balance: x.balance === null ? "0.00" : money(x.balance) })) });
+}));
+
+// The balances from the old tracker, typed once per person. All or nothing: one repeat refuses the whole list.
+router.post("/opening-balances", requireRole(HR), wrap(async (req, res) => {
+  const items = Array.isArray(req.body?.balances) ? req.body.balances : null;
+  if (!items || items.length === 0) throw new InputError("Add at least one balance", "balances");
+  if (items.length > 500) throw new InputError("At most 500 balances at a time", "balances");
+  const parsed = items.map((it, i) => ({ workerId: uuid(it?.workerId, { field: `balances.${i}.workerId`, label: "Worker" }), amount: peso(it?.amount, `balances.${i}.amount`, "Amount") }));
+  if (new Set(parsed.map((p) => p.workerId)).size !== parsed.length) throw new InputError("A person is on the list twice", "balances");
+  await withTransaction(async (client) => {
+    for (const p of parsed) {
+      // eslint-disable-next-line no-await-in-loop
+      const w = await client.query("SELECT fullName FROM workers WHERE workerId = $1", [p.workerId]);
+      if (w.rowCount === 0) throw httpError(404, "A worker on the list was not found");
+      // eslint-disable-next-line no-await-in-loop
+      const had = await client.query("SELECT 1 FROM cash_advance_ledger WHERE workerId = $1 AND kind = 'correction' AND reason = $2", [p.workerId, OPENING_REASON]);
+      if (had.rowCount > 0) throw httpError(409, `${w.rows[0].fullname} already has an opening balance. Use a correction to change it.`);
+      // eslint-disable-next-line no-await-in-loop
+      await client.query("INSERT INTO cash_advance_ledger (workerId, kind, amountCentavos, reason, createdBy) VALUES ($1, 'correction', $2, $3, $4)", [p.workerId, p.amount, OPENING_REASON, req.user.id]);
+      // eslint-disable-next-line no-await-in-loop
+      await recordAudit(client, { actor: req.user, action: "cash_advance_opening_balance", entityType: "Worker", entityId: p.workerId, field: "cashAdvanceBalance", newValue: centavosToPesos(p.amount), reason: OPENING_REASON });
+    }
+  });
+  res.status(201).json({ saved: parsed.length });
+}));
+
+// Money that will not come back: the General Manager only, with a reason. Never more than the person owes.
+router.post("/worker/:id/write-off", requireRole(GM), wrap(async (req, res) => {
+  const workerId = uuid(req.params.id, { field: "id", label: "Worker" });
+  const amount = peso(req.body?.amount, "amount", "Amount");
+  const reason = text(req.body?.reason, { field: "reason", label: "Reason", max: LIMITS.reason, required: true });
+  const balance = await withTransaction(async (client) => {
+    const w = await client.query("SELECT fullName FROM workers WHERE workerId = $1", [workerId]);
+    if (w.rowCount === 0) throw httpError(404, "Worker not found");
+    const owed = await cashAdvances.balance(client, workerId);
+    if (amount > owed) throw new InputError(`This person owes ${centavosToPesos(Math.max(owed, 0))}; a write-off cannot be more than that.`, "amount");
+    await client.query("INSERT INTO cash_advance_ledger (workerId, kind, amountCentavos, reason, createdBy) VALUES ($1, 'write_off', $2, $3, $4)", [workerId, -amount, reason, req.user.id]);
+    await recordAudit(client, { actor: req.user, action: "cash_advance_written_off", entityType: "Worker", entityId: workerId, field: "cashAdvanceBalance", oldValue: centavosToPesos(owed), newValue: centavosToPesos(owed - amount), reason });
+    return owed - amount;
+  });
+  res.status(201).json({ balance: money(balance) });
+}));
+
 // ---------- reading ----------
 
 router.get("/mine", requireRole(SM, PM, HR), wrap(async (req, res) => {

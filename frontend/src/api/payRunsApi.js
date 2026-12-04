@@ -85,3 +85,9 @@ export async function markPayslipPaid(payslipId, receivedPhotoKey) {
   const { data } = await apiClient.post(`/api/pay-runs/payslips/${payslipId}/paid`, receivedPhotoKey ? { receivedPhotoKey } : {});
   return data;
 }
+
+// POST /api/pay-runs/final { workerId } -> the final pay run of a separated person (built again while it is a Draft)
+export async function buildFinalPay(workerId) {
+  const { data } = await apiClient.post("/api/pay-runs/final", { workerId });
+  return data;
+}

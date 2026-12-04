@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   listPendingAdvances, listAdvancesToRelease, getBalances, approveAdvance, rejectAdvance, uploadSlipPhoto, releaseAdvance,
+  getOpeningBalances, saveOpeningBalances,
 } from "../../api/cashAdvancesApi";
 import { extractErrorMessage } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -126,6 +127,85 @@ function ReleaseDialog({ request, onClose, onSave }) {
   );
 }
 
+// The balances from the old tracker tab, typed once per person. People who already have one show it and cannot be typed again;
+// the list can be printed to compare with the tracker.
+function OpeningBalances({ canWrite }) {
+  const { t } = useLocale();
+  const [workers, setWorkers] = useState(null);
+  const [typed, setTyped] = useState({});
+  const [filter, setFilter] = useState("");
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try { setWorkers(await getOpeningBalances()); } catch (err) { setError(extractErrorMessage(err, t("ca.err_load"))); }
+  }, [t]);
+  useEffect(() => { load(); }, [load]);
+
+  const entries = Object.entries(typed).filter(([, v]) => v.trim() !== "");
+  async function save() {
+    setBusy(true);
+    setError("");
+    setSaved(false);
+    try {
+      await saveOpeningBalances(entries.map(([workerId, amount]) => ({ workerId, amount: amount.trim() })));
+      setTyped({});
+      setSaved(true);
+      await load();
+    } catch (err) {
+      setError(extractErrorMessage(err, t("ca.err_save")));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!workers) return error ? <Banner tone="error" title={error} /> : <p className="dashboard-loading">{t("pr.loading")}</p>;
+  const shown = workers.filter((w) => `${w.fullName} ${w.workerCode}`.toLowerCase().includes(filter.trim().toLowerCase()));
+  const withOpening = workers.filter((w) => w.opening !== null);
+  return (
+    <div>
+      <p className="pr-note pr-noprint">{t("ca.opening_note")}</p>
+      {error && <Banner tone="error" title={error} />}
+      {saved && <Banner tone="success" title={t("ca.opening_saved")} />}
+      <div className="pr-toolbar pr-noprint">
+        <label className="field">
+          <span className="field-label">{t("ca.find_worker")}</span>
+          <input className="field-control" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        </label>
+        {canWrite && <Button onClick={save} disabled={busy || entries.length === 0}>{busy ? t("pr.saving") : t("ca.opening_save", { count: entries.length })}</Button>}
+        <Button variant="secondary" onClick={() => window.print()} disabled={withOpening.length === 0}>{t("ca.opening_print")}</Button>
+      </div>
+      <Card className="pr-card pr-noprint">
+        <div className="table-scroll">
+          <table className="users-table">
+            <thead><tr><th>{t("ca.worker")}</th><th className="pr-num">{t("ca.opening")}</th><th className="pr-num">{t("ca.balance")}</th></tr></thead>
+            <tbody>
+              {shown.map((w) => (
+                <tr key={w.workerId}>
+                  <td>{w.fullName} <span className="pr-source">{w.workerCode}</span></td>
+                  <td className="pr-num">
+                    {w.opening !== null ? peso(w.opening) : canWrite ? (
+                      <input className="field-control pr-amount" inputMode="decimal" aria-label={t("ca.opening_for", { name: w.fullName })} value={typed[w.workerId] || ""} onChange={(e) => setTyped((cur) => ({ ...cur, [w.workerId]: e.target.value }))} />
+                    ) : "—"}
+                  </td>
+                  <td className="pr-num">{peso(w.balance)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <div className="pr-printonly">
+        <h2>{t("ca.opening_print_title")}</h2>
+        <table className="users-table">
+          <thead><tr><th>{t("ca.worker")}</th><th className="pr-num">{t("ca.opening")}</th></tr></thead>
+          <tbody>{withOpening.map((w) => <tr key={w.workerId}><td>{w.fullName} ({w.workerCode})</td><td className="pr-num">{peso(w.opening)}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function RequestsTable({ rows, mode, canOpen, onApprove, onReject, onRelease }) {
   const { t } = useLocale();
   if (rows.length === 0) return <Banner tone="empty" title={t(mode === "pending" ? "ca.none_pending" : "ca.none_release")} />;
@@ -169,7 +249,7 @@ export function CashAdvancesPage() {
   const isHr = user.role === "HR & Payroll Officer";
   const isGm = user.role === "General Manager";
   const canDecide = isGm || user.role === "Project Manager";
-  const tabs = [...(canDecide ? ["pending"] : []), ...(isHr || isGm ? ["release"] : []), "balances"];
+  const tabs = [...(canDecide ? ["pending"] : []), ...(isHr || isGm ? ["release"] : []), "balances", ...(isHr || isGm ? ["opening"] : [])];
   const [tab, setTab] = useState(tabs[0]);
   const [pending, setPending] = useState(null);
   const [toRelease, setToRelease] = useState(null);
@@ -219,6 +299,7 @@ export function CashAdvancesPage() {
       <div id="ca-panel" role="tabpanel" aria-labelledby={`ca-tab-${tab}`}>
         {tab === "pending" && (pending ? <RequestsTable rows={pending} mode="pending" canOpen={isGm} onApprove={(r) => setDialog({ kind: "approve", r })} onReject={(r) => setDialog({ kind: "reject", r })} /> : !error && <p className="dashboard-loading">{t("pr.loading")}</p>)}
         {tab === "release" && (toRelease ? <RequestsTable rows={toRelease} mode="release" canOpen onRelease={isHr ? (r) => setDialog({ kind: "release", r }) : undefined} /> : !error && <p className="dashboard-loading">{t("pr.loading")}</p>)}
+        {tab === "opening" && <OpeningBalances canWrite={isHr} />}
         {tab === "balances" && (balances ? (
           balances.balances.length === 0 ? <Banner tone="empty" title={t("ca.none_balances")} /> : (
             <Card className="pr-card">

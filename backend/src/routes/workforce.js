@@ -203,7 +203,7 @@ router.get("/workers/:id", canRead, wrap(async (req, res) => {
     `SELECT workerId, workerCode, fullName, nickname, contactNumber, biometricCode, status, createdAt FROM workers WHERE workerId = $1`, [id]
   );
   if (w.rowCount === 0) throw httpError(404, "Worker not found");
-  const [stints, rates, assignments] = await Promise.all([
+  const [stints, rates, assignments, caBal, finalRun] = await Promise.all([
     query(`SELECT stintId, payGroup, position, startDate::text AS startdate, endDate::text AS enddate, separationReason, separationNote
              FROM employment_stints WHERE workerId = $1 ORDER BY startDate DESC`, [id]),
     query(`SELECT rateId, rateKind, dailyRateCentavos, effectiveDate::text AS effectivedate, reason, createdAt
@@ -211,11 +211,16 @@ router.get("/workers/:id", canRead, wrap(async (req, res) => {
     query(`SELECT a.assignmentId, a.projectId, p.name AS projectName, a.fromDate::text AS fromdate, a.toDate::text AS todate
              FROM worker_assignments a JOIN projects p ON p.projectId = a.projectId
             WHERE a.workerId = $1 ORDER BY a.fromDate DESC`, [id]),
+    query("SELECT COALESCE(SUM(amountCentavos), 0) AS b FROM cash_advance_ledger WHERE workerId = $1", [id]),
+    query(`SELECT r.runId, r.status FROM pay_runs r JOIN pay_periods p USING (periodId) WHERE p.finalWorkerId = $1 ORDER BY r.builtAt DESC LIMIT 1`, [id]),
   ]);
   const r = w.rows[0];
   res.json({
     workerId: r.workerid, workerCode: r.workercode, fullName: r.fullname, nickname: r.nickname,
     contactNumber: r.contactnumber, biometricCode: r.biometriccode, status: r.status, createdAt: r.createdat,
+    // What the person still owes on cash advances (kept across separation and rehire), and where their final pay stands.
+    caBalance: centavosToPesos(caBal.rows[0].b),
+    finalPay: finalRun.rows[0] ? { runId: finalRun.rows[0].runid, status: finalRun.rows[0].status } : null,
     stints: stints.rows.map((s) => ({
       stintId: s.stintid, payGroup: s.paygroup, position: s.position, startDate: s.startdate, endDate: s.enddate,
       separationReason: s.separationreason, separationNote: s.separationnote,

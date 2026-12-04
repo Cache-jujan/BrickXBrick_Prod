@@ -47,3 +47,19 @@ export async function releaseAdvance(id, slipPhotoKey) {
   const { data } = await apiClient.post(`/api/cash-advances/${id}/release`, slipPhotoKey ? { slipPhotoKey } : {});
   return data;
 }
+
+// GET /opening-balances -> { workers: [{ workerId, workerCode, fullName, status, opening, balance }] }; POST { balances: [{ workerId, amount }] }
+export async function getOpeningBalances() {
+  const { data } = await apiClient.get("/api/cash-advances/opening-balances");
+  return data.workers || [];
+}
+export async function saveOpeningBalances(balances) {
+  const { data } = await apiClient.post("/api/cash-advances/opening-balances", { balances });
+  return data;
+}
+
+// POST /worker/:id/write-off { amount, reason } (General Manager) -> { balance }
+export async function writeOffBalance(workerId, amount, reason) {
+  const { data } = await apiClient.post(`/api/cash-advances/worker/${workerId}/write-off`, { amount, reason });
+  return data;
+}

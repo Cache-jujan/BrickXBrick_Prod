@@ -288,7 +288,7 @@ export function PayRunDetailPage() {
       <p><Link className="pr-link" to="/payroll/runs">← {t("pr.back")}</Link></p>
       <div className="pr-head">
         <div>
-          <h1>{t("pr.run_title", { group: t(`pr.group.${run.payGroup}`) })}</h1>
+          <h1>{t(run.kind === "final" ? "pr.final_title" : "pr.run_title", { group: t(`pr.group.${run.payGroup}`) })}</h1>
           <div className="pr-meta">
             <span>{periodLabel(run)}</span><RunStatus status={run.status} />
             <span>{t("pr.payday")}: {new Date(`${run.payday}T00:00:00Z`).toLocaleDateString("en-PH", { timeZone: "UTC", month: "short", day: "numeric" })}</span>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useLocale } from "../../i18n/LocaleProvider";
 import { Banner } from "../../components/ui/Banner";
@@ -9,7 +9,10 @@ import { BackLink } from "../../components/ui/BackLink";
 import { extractErrorMessage } from "../../api/client";
 import { getWorker, listOpenProjects } from "../../api/workforceApi";
 import { peso as ledgerPeso } from "../../utils/money";
-import { getWorkerLedger } from "../../api/cashAdvancesApi";
+import { getWorkerLedger, writeOffBalance } from "../../api/cashAdvancesApi";
+import { buildFinalPay } from "../../api/payRunsApi";
+import { Link } from "react-router-dom";
+import "../Payroll/PayRuns.css";
 import { RehireDialog, TransferDialog, SeparateDialog, RateDialog } from "./WorkerDialogs";
 import { pesosForDisplay, SEPARATION_REASONS, todayString } from "./workforceUi";
 import "./Workforce.css";
@@ -19,16 +22,43 @@ const COMING = ["attendance", "payslips", "disputes"];
 
 function AdvancesTab({ workerId }) {
   const { t, formatDate } = useLocale();
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  useEffect(() => {
+  const [writeOff, setWriteOff] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => {
     getWorkerLedger(workerId).then(setData).catch((err) => setError(extractErrorMessage(err, t("ca.err_load"))));
   }, [workerId, t]);
+  useEffect(() => { load(); }, [load]);
+  async function submitWriteOff(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await writeOffBalance(workerId, writeOff.amount.trim(), writeOff.reason.trim());
+      setWriteOff(null);
+      load();
+    } catch (err) {
+      setError(extractErrorMessage(err, t("ca.err_save")));
+    } finally {
+      setBusy(false);
+    }
+  }
   if (error) return <Banner tone="error" title={error} />;
   if (!data) return <p className="dashboard-loading">{t("pr.loading")}</p>;
   return (
     <Card>
       <p className="wf-ledger-balance">{t("ca.balance")}: <strong>{ledgerPeso(data.balance)}</strong>{data.pendingRequests ? ` · ${t("ca.pending_requests", { count: data.pendingRequests })}` : ""}</p>
+      {user?.role === "General Manager" && Number(data.balance) > 0 && !writeOff && <Button variant="danger" onClick={() => setWriteOff({ amount: data.balance, reason: "" })}>{t("ca.write_off")}</Button>}
+      {writeOff && (
+        <form onSubmit={submitWriteOff} className="pr-toolbar" noValidate>
+          <label className="field"><span className="field-label">{t("ca.amount")}</span><input className="field-control" inputMode="decimal" value={writeOff.amount} onChange={(e) => setWriteOff({ ...writeOff, amount: e.target.value })} /></label>
+          <label className="field"><span className="field-label">{t("ca.reason")}</span><input className="field-control" required maxLength={500} value={writeOff.reason} onChange={(e) => setWriteOff({ ...writeOff, reason: e.target.value })} /></label>
+          <Button type="submit" variant="danger" disabled={busy || !writeOff.reason.trim()}>{t("ca.write_off_confirm")}</Button>
+          <Button variant="secondary" onClick={() => setWriteOff(null)} disabled={busy}>{t("common.cancel")}</Button>
+        </form>
+      )}
       {data.entries.length === 0 ? <Banner tone="empty" title={t("ca.none_ledger")} /> : (
         <div className="table-scroll">
           <table className="users-table">
@@ -55,6 +85,19 @@ export function WorkerProfilePage() {
   const [error, setError] = useState("");
   const [tab, setTab] = useState("employment");
   const [dialog, setDialog] = useState(null);
+  const [finalBusy, setFinalBusy] = useState(false);
+  const navigate = useNavigate();
+  async function buildFinal() {
+    setFinalBusy(true);
+    setError("");
+    try {
+      const built = await buildFinalPay(id);
+      navigate(`/payroll/runs/${built.run.runId}`);
+    } catch (err) {
+      setError(extractErrorMessage(err, t("wf.final_failed")));
+      setFinalBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setError("");
@@ -93,6 +136,7 @@ export function WorkerProfilePage() {
         <dl className="wf-facts">
           <div><dt>{t("wf.status_col")}</dt><dd><span className={`wf-status wf-status-${worker.status}`}>{t(`wf.status.${worker.status}`)}</span></dd></div>
           <div><dt>{t("wf.current_rate")}</dt><dd>{currentRate ? `${peso(currentRate.rate)} ${t(currentRate.rateKind === "daily" ? "wf.per_day" : "wf.per_week")}` : "—"}</dd></div>
+          {Number(worker.caBalance) !== 0 ? <div><dt>{t("wf.ca_owed")}</dt><dd>{peso(worker.caBalance)}</dd></div> : null}
           <div><dt>{t("wf.current_site")}</dt><dd>{openAssignment ? openAssignment.projectName : "—"}</dd></div>
         </dl>
       </header>
@@ -102,10 +146,16 @@ export function WorkerProfilePage() {
           {employed && <Button variant="secondary" onClick={() => setDialog("transfer")}>{t("wf.transfer")}</Button>}
           {employed && <Button variant="secondary" onClick={() => setDialog("rate")}>{t("wf.change_rate")}</Button>}
           {employed && <Button variant="danger" onClick={() => setDialog("separate")}>{t("wf.separate")}</Button>}
+          {!employed && !worker.finalPay && <Button variant="secondary" onClick={buildFinal} disabled={finalBusy}>{t("wf.build_final")}</Button>}
           {!employed && <Button onClick={() => setDialog("rehire")}>{t("wf.rehire")}</Button>}
         </div>
       )}
       {!canWrite && <Banner tone="info">{t("wf.read_only")}</Banner>}
+      {worker.finalPay && !["Released", "Paid"].includes(worker.finalPay.status) && (
+        <Banner tone="info" title={t("wf.final_pending")}>
+          <Link className="pr-link" to={`/payroll/runs/${worker.finalPay.runId}`}>{t("wf.final_open")}</Link>
+        </Banner>
+      )}
 
       <div className="projects-toolbar">
         <div className="projects-tabs" role="tablist" aria-label={t("wf.tabs")}>
@@ -183,7 +233,7 @@ export function WorkerProfilePage() {
       {dialog === "transfer" && <TransferDialog worker={worker} projects={projects} currentProjectId={openAssignment?.projectId} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === "separate" && <SeparateDialog worker={worker} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === "rate" && <RateDialog worker={worker} currentRate={currentRate ? `${peso(currentRate.rate)} ${t(currentRate.rateKind === "daily" ? "wf.per_day" : "wf.per_week")}` : "—"} currentKind={currentRate?.rateKind === "flat_weekly" ? "flat_weekly" : "daily"} payGroup={worker.stints[0]?.payGroup} onClose={() => setDialog(null)} onDone={done} />}
-      {dialog === "rehire" && <RehireDialog worker={worker} projects={projects} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog === "rehire" && <RehireDialog worker={worker} caBalance={worker.caBalance} projects={projects} onClose={() => setDialog(null)} onDone={done} />}
     </div>
   );
 }

@@ -5,6 +5,7 @@
 //   GET    /                         the runs (HR, GM: totals; PM: their share)
 //   GET    /:id                      one run with its payslips and lines (PM: only lines of their projects)
 //   POST   /build                    { payGroup, periodStart } build or rebuild the draft of a period (HR)
+//   POST   /final                   { workerId } a separated person's final pay run, in a run of its own (HR)
 //   POST   /:id/lines                { payslipId, kind, label, amount, reason } add a manual line in a Draft (HR)
 //   DELETE /:id/lines/:lineId        remove a manual line in a Draft (HR)
 //   POST   /:id/submit               Draft -> Submitted (HR)
@@ -32,7 +33,8 @@ const { notify, activeGeneralManagerIds } = require("../lib/notify");
 const { getPayrollSettings } = require("../lib/payrollSettings");
 const { centavosToPesos, dayInput } = require("../lib/workforceRules");
 const cashAdvances = require("../lib/cashAdvances");
-const { ensurePeriod, buildDraft, planRun, MANUAL_KINDS, GROUPS_BUILT } = require("../lib/payRuns");
+const { ensurePeriod, buildDraft, planRun, addDays, MANUAL_KINDS, GROUPS_BUILT } = require("../lib/payRuns");
+const { lastReleasedPeriodEnd } = require("../lib/payAdjustments");
 const { uploadBuffer, keyFromPublicUrl, getSignedReadUrl } = require("../lib/r2");
 const { inspectUpload } = require("../lib/fileSafety");
 const pdfs = require("../lib/payslipPdf");
@@ -101,7 +103,7 @@ async function myProjectIds(user) {
 async function runDetail(client, id, user) {
   const run = (await client.query(
     `SELECT r.runId, r.status, r.builtAt, r.builtBy, r.submittedAt, r.approvedAt, r.releasedAt, r.paidAt, r.returnComment,
-            p.periodId, p.payGroup, p.startDate::text AS startdate, p.endDate::text AS enddate, p.payday::text AS payday
+            p.periodId, p.payGroup, p.finalWorkerId, p.startDate::text AS startdate, p.endDate::text AS enddate, p.payday::text AS payday
        FROM pay_runs r JOIN pay_periods p USING (periodId) WHERE r.runId = $1`, [id]
   )).rows[0];
   if (!run) throw httpError(404, "Pay run not found");
@@ -134,6 +136,7 @@ async function runDetail(client, id, user) {
   }
   const head = {
     runId: run.runid, status: run.status, payGroup: run.paygroup, startDate: run.startdate, endDate: run.enddate, payday: run.payday,
+    kind: run.finalworkerid ? "final" : "regular", finalWorkerId: run.finalworkerid || null,
     builtAt: tstamp(run.builtat), submittedAt: tstamp(run.submittedat), approvedAt: tstamp(run.approvedat), releasedAt: tstamp(run.releasedat),
     paidAt: tstamp(run.paidat), returnComment: run.returncomment,
   };
@@ -158,7 +161,7 @@ async function runDetail(client, id, user) {
 
 router.get("/", requireRole(HR, GM, PM), wrap(async (req, res) => {
   const r = await query(
-    `SELECT r.runId, r.status, p.payGroup, p.startDate::text AS startdate, p.endDate::text AS enddate, p.payday::text AS payday,
+    `SELECT r.runId, r.status, p.payGroup, p.finalWorkerId, p.startDate::text AS startdate, p.endDate::text AS enddate, p.payday::text AS payday,
             COUNT(ps.payslipId)::int AS workers, COALESCE(SUM(ps.grossCentavos), 0) AS gross, COALESCE(SUM(ps.deductionsCentavos), 0) AS deductions, COALESCE(SUM(ps.netCentavos), 0) AS net
        FROM pay_runs r JOIN pay_periods p USING (periodId) LEFT JOIN payslips ps ON ps.runId = r.runId
       GROUP BY r.runId, p.periodId ORDER BY p.startDate DESC, p.payGroup`
@@ -169,7 +172,7 @@ router.get("/", requireRole(HR, GM, PM), wrap(async (req, res) => {
     for (const x of r.rows.filter((row) => row.status === "Submitted")) {
       warningCount.set(x.runid, (await planRun({ query }, x.runid)).warnings.reduce((n, w) => n + w.count, 0));
     }
-    return res.json({ runs: r.rows.map((x) => ({ runId: x.runid, status: x.status, payGroup: x.paygroup, startDate: x.startdate, endDate: x.enddate, payday: x.payday, workers: x.workers, gross: money(x.gross), deductions: money(x.deductions), net: money(x.net), ...(warningCount.has(x.runid) ? { warningCount: warningCount.get(x.runid) } : {}) })) });
+    return res.json({ runs: r.rows.map((x) => ({ runId: x.runid, status: x.status, payGroup: x.paygroup, startDate: x.startdate, endDate: x.enddate, payday: x.payday, kind: x.finalworkerid ? "final" : "regular", workers: x.workers, gross: money(x.gross), deductions: money(x.deductions), net: money(x.net), ...(warningCount.has(x.runid) ? { warningCount: warningCount.get(x.runid) } : {}) })) });
   }
   const share = await query(
     `SELECT ps.runId, COALESCE(SUM(pl.amountCentavos), 0) AS share, COUNT(DISTINCT ps.workerId)::int AS workers
@@ -179,7 +182,7 @@ router.get("/", requireRole(HR, GM, PM), wrap(async (req, res) => {
   );
   const mine = new Map(share.rows.map((x) => [x.runid, x]));
   res.json({
-    runs: r.rows.filter((x) => mine.has(x.runid)).map((x) => ({ runId: x.runid, status: x.status, payGroup: x.paygroup, startDate: x.startdate, endDate: x.enddate, payday: x.payday, workers: mine.get(x.runid).workers, share: money(mine.get(x.runid).share) })),
+    runs: r.rows.filter((x) => mine.has(x.runid)).map((x) => ({ runId: x.runid, status: x.status, payGroup: x.paygroup, startDate: x.startdate, endDate: x.enddate, payday: x.payday, kind: x.finalworkerid ? "final" : "regular", workers: mine.get(x.runid).workers, share: money(mine.get(x.runid).share) })),
   });
 }));
 
@@ -278,6 +281,45 @@ router.post("/build", requireRole(HR), wrap(async (req, res) => {
       details: { payGroup, startDate: period.startdate, endDate: period.enddate, payslips: result.slips },
     });
     return run.runid;
+  });
+  res.status(201).json(await runDetail({ query }, runId, req.user));
+}));
+
+// A person's final pay (CA3): from the day after their last released period to their last working day, in one run of its own.
+// The stint must be closed (W2's separation sets the last day). HR builds it again while it is a Draft or Returned.
+router.post("/final", requireRole(HR), wrap(async (req, res) => {
+  const workerId = uuid(req.body?.workerId, { field: "workerId", label: "Worker" });
+  const runId = await withTransaction(async (client) => {
+    const stint = await client.query(
+      "SELECT payGroup, startDate::text AS startdate, endDate::text AS enddate FROM employment_stints WHERE workerId = $1 ORDER BY startDate DESC LIMIT 1", [workerId]
+    );
+    if (stint.rowCount === 0) throw httpError(404, "Worker not found");
+    const last = stint.rows[0];
+    if (!last.enddate) throw httpError(409, "Final pay is built after the person's last working day is recorded (Separate on their profile).");
+    const existing = await client.query(
+      `SELECT r.runId, r.status FROM pay_runs r JOIN pay_periods p USING (periodId) WHERE p.finalWorkerId = $1 AND p.endDate = $2::date ORDER BY r.builtAt DESC LIMIT 1 FOR UPDATE OF r`, [workerId, last.enddate]
+    );
+    let id;
+    let before = null;
+    if (existing.rowCount > 0) {
+      const e = existing.rows[0];
+      if (e.status === "Returned") { before = "Returned"; await client.query("UPDATE pay_runs SET status = 'Draft' WHERE runId = $1", [e.runid]); }
+      else if (e.status !== "Draft") throw httpError(409, `This person's final pay is already ${e.status}.`);
+      id = e.runid;
+    } else {
+      const lastEnd = await lastReleasedPeriodEnd(client, workerId);
+      const start = lastEnd && addDays(lastEnd, 1) > last.startdate ? addDays(lastEnd, 1) : last.startdate;
+      if (start > last.enddate) throw httpError(409, "Everything up to this person's last working day was already paid.");
+      const today = (await client.query("SELECT (NOW() AT TIME ZONE 'Asia/Manila')::date::text AS d")).rows[0].d;
+      const period = await client.query(
+        `INSERT INTO pay_periods (payGroup, startDate, endDate, payday, finalWorkerId) VALUES ($1, $2, $3, $4, $5) RETURNING periodId`,
+        [last.paygroup, start, last.enddate, today > last.enddate ? today : last.enddate, workerId]
+      );
+      id = (await client.query("INSERT INTO pay_runs (periodId, builtBy) VALUES ($1, $2) RETURNING runId", [period.rows[0].periodid, req.user.id])).rows[0].runid;
+    }
+    const result = await buildDraft(client, id, req.user);
+    await recordAudit(client, { actor: req.user, action: "pay_run_final_built", entityType: "PayRun", entityId: id, field: "status", oldValue: before, newValue: "Draft", details: { workerId, payslips: result.slips } });
+    return id;
   });
   res.status(201).json(await runDetail({ query }, runId, req.user));
 }));

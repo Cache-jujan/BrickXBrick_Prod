@@ -24,6 +24,12 @@
 .pr-row:focus-visible { outline: 2px solid var(--color-brick); outline-offset: -2px; }
 .pr-totals td { font-weight: 700; border-top: 2px solid var(--color-border-strong); }
 .pr-paid { color: var(--color-success); font-size: var(--text-xs); font-weight: 600; }
+.pr-amount { width: 8rem; text-align: right; }
+.pr-printonly { display: none; }
+@media print {
+  .pr-noprint, .sidebar, .app-sidebar, header, nav, .page-header { display: none !important; }
+  .pr-printonly { display: block; }
+}
 .pr-note { margin: 0 0 var(--space-4); color: var(--color-ink-soft); font-size: var(--text-sm); max-width: 70ch; }
 
 .pr-drawer-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(28, 26, 23, 0.45); display: flex; justify-content: flex-end; }

@@ -97,7 +97,7 @@ export function PayRunsPage() {
                 {runs.map((r) => (
                   <tr key={r.runId}>
                     <td><Link className="pr-link" to={`/payroll/runs/${r.runId}`}>{periodLabel(r)}</Link></td>
-                    <td>{t(`pr.group.${r.payGroup}`)}</td>
+                    <td>{t(`pr.group.${r.payGroup}`)}{r.kind === "final" ? <><br /><span className="pr-source">{t("pr.final_badge")}</span></> : null}</td>
                     <td><RunStatus status={r.status} /></td>
                     <td className="pr-num">{r.workers}</td>
                     {isPm ? <td className="pr-num">{peso(r.share)}</td> : <><td className="pr-num">{peso(r.gross)}</td><td className="pr-num">{peso(r.net)}</td></>}

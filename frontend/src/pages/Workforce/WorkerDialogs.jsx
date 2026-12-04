@@ -162,7 +162,7 @@ export function HireDialog({ projects, onClose, onDone, onRehire }) {
   );
 }
 
-export function RehireDialog({ worker, projects, onClose, onDone }) {
+export function RehireDialog({ worker, caBalance, projects, onClose, onDone }) {
   const { t } = useLocale();
   const [f, setF] = useState({ payGroup: "site", rateKind: "daily", position: "", startDate: todayString(), rate: "", projectId: "" });
   const [rateError, setRateError] = useState("");
@@ -183,6 +183,7 @@ export function RehireDialog({ worker, projects, onClose, onDone }) {
     <Dialog titleKey="wf.rehire_title" titleId="wf-rehire-title" onClose={busy ? () => {} : onClose}>
       <form onSubmit={submit} noValidate>
         <p className="modal-body">{t("wf.rehire_intro", { name: worker.fullName, code: worker.workerCode })}</p>
+        {Number(caBalance) > 0 && <Banner tone="info">{t("wf.rehire_ca", { amount: `₱${caBalance}` })}</Banner>}
         {error && <Banner tone="error">{error}</Banner>}
         <div className="wf-two">
           <PayGroupSelect value={f.payGroup} onChange={set("payGroup")} />
