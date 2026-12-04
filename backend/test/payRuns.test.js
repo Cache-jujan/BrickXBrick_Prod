@@ -6,6 +6,7 @@ const crypto = require("node:crypto");
 const express = require("express");
 const { Client } = require("pg");
 const { computeSlip } = require("../src/lib/payCalc");
+const { JPEG } = require("./helpers/realFiles");
 
 function stub(relative, exports) {
   const file = require.resolve(relative);
@@ -61,6 +62,13 @@ run("setup", async () => {
     },
   });
   stub("../src/middleware/auth", { requireAuth: (req, _res, next) => { req.user = me; next(); } });
+  const realR2 = require("../src/lib/r2");
+  stub("../src/lib/r2", {
+    ...realR2,
+    uploadBuffer: async (_buf, opts) => `https://pub.example.com/${opts.keyPrefix}/abc.jpg`,
+    keyFromPublicUrl: (u) => u.replace("https://pub.example.com/", ""),
+    getSignedReadUrl: async (k) => `https://signed.example.com/${k}`,
+  });
   const app = express();
   app.use(express.json());
   app.use("/api/pay-runs", require("../src/routes/payRuns"));
@@ -233,10 +241,17 @@ run("submit, return with a comment, build again, submit, approve: each step is a
   assert.equal((await call("POST", "/build", { payGroup: "site", periodStart: "2026-03-02" })).body.run.status, "Draft");
   await call("POST", `/${runId}/submit`);
   as(f.gm, "General Manager");
+  const waiting = (await call("GET", "/")).body.runs.find((x) => x.runId === runId);
+  assert.equal(waiting.status, "Submitted");
+  assert.ok(waiting.warningCount >= 1, "the phone shows how many warnings a waiting run has");
+  assert.deepEqual(Object.keys(waiting).filter((k) => /worker.*name|payslips|lines/i.test(k)), [], "no per-worker figures in the list");
   const ok = await call("POST", `/${runId}/approve`);
   assert.equal(ok.body.run.status, "Approved");
   as(f.hr, "HR & Payroll Officer");
   assert.equal((await call("POST", "/build", { payGroup: "site", periodStart: "2026-03-02" })).status, 409, "an approved run is not rebuilt");
+  const listed = (await call("GET", "/")).body.runs.find((x) => x.runId === runId);
+  assert.equal(listed.status, "Approved");
+  assert.equal(listed.warningCount, undefined, "only runs waiting for approval carry a warning count");
 
   const who = async (type) => (await db.query("SELECT recipientId, message FROM notifications WHERE type = $1 AND relatedEntityId = $2", [type, runId])).rows;
   assert.ok((await who("PayRunSubmitted")).some((n) => n.recipientid === f.gm));
@@ -356,10 +371,26 @@ run("paying: one payslip at a time, a photo key is checked, the run is Paid when
   const detail = (await call("GET", `/${runId}`)).body;
   const [first, ...rest] = detail.payslips;
   assert.equal((await call("POST", `/payslips/${first.payslipId}/paid`, { receivedPhotoKey: "../../etc/passwd" })).status, 400);
-  const one = await call("POST", `/payslips/${first.payslipId}/paid`, { receivedPhotoKey: "payslip-received/run/sheet.jpg" });
+  assert.equal((await call("POST", `/payslips/${first.payslipId}/paid`, { receivedPhotoKey: "payslip-received/another-run/sheet.jpg" })).status, 400, "a photo of another run");
+  // The received sheet photo goes through the upload checks: a real picture is kept, other bytes are refused.
+  const up = async (bytes, type = "image/jpeg") => {
+    const form = new FormData();
+    form.append("photo", new Blob([bytes], { type }), "sheet.jpg");
+    const r = await fetch(`http://127.0.0.1:${server.address().port}/api/pay-runs/payslips/${first.payslipId}/received-photo`, { method: "POST", body: form });
+    return { status: r.status, body: await r.json() };
+  };
+  assert.equal((await up(Buffer.from("just text"))).status, 400);
+  const good = await up(JPEG);
+  assert.equal(good.status, 201, JSON.stringify(good.body));
+  assert.ok(good.body.receivedPhotoKey.startsWith(`payslip-received/${runId}/`));
+  as(f.pm, "Project Manager");
+  assert.equal((await up(JPEG)).status, 403);
+  as(f.hr, "HR & Payroll Officer");
+  const one = await call("POST", `/payslips/${first.payslipId}/paid`, { receivedPhotoKey: good.body.receivedPhotoKey });
   assert.equal(one.status, 200, JSON.stringify(one.body));
   assert.equal(one.body.run.status, "Released");
   assert.ok(one.body.payslips.find((p) => p.payslipId === first.payslipId).paidAt);
+  assert.match(one.body.payslips.find((p) => p.payslipId === first.payslipId).receivedPhotoUrl, /^https:\/\/signed\.example\.com\/payslip-received\//);
   assert.equal((await call("POST", `/payslips/${first.payslipId}/paid`)).status, 409, "already paid");
   // the database lets paidAt be set once and nothing else
   await refused("UPDATE payslips SET paidAt = NOW() + interval '1 day' WHERE payslipId = $1", [first.payslipId], /released payslip cannot be changed/);

@@ -29,6 +29,10 @@ export const NOTIFICATION_META = {
   WorkerSeparated:     { Icon: ClipboardGlyph,   bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.worker_separated" },
   AttendanceNeedsReview: { Icon: ClipboardGlyph, bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.attendance_needs_review" },
   AttendanceFlagged:   { Icon: ClipboardGlyph,   bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.attendance_flagged" },
+  PayRunSubmitted:     { Icon: ClipboardGlyph,   bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.pay_run_submitted" },
+  PayRunApproved:      { Icon: CheckCircleGlyph, bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.pay_run_approved" },
+  PayRunReturned:      { Icon: XCircleGlyph,     bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.pay_run_returned" },
+  PayRunReleased:      { Icon: CheckCircleGlyph, bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.pay_run_released" },
   ExpenseResubmitted:  { Icon: RefreshGlyph,     bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.expense_resubmitted" },
   TaskAcknowledged:    { Icon: CheckCircleGlyph, bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.task_acknowledged" },
   TaskFlagged:         { Icon: XCircleGlyph,     bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.task_flagged" },
@@ -119,6 +123,10 @@ export function routeForNotification(n, role) {
   if (type === "Task") return n.task_projectid ? `/projects/${n.task_projectid}` : null;
   if (type === "Checkin") {
     return n.checkin_projectid ? `/projects/${n.checkin_projectid}/checkins?focus=${n.relatedentityid}` : null;
+  }
+  // A pay run opens its page (a Site Manager has no web access to pay).
+  if (type === "PayRun") {
+    return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? `/payroll/runs/${n.relatedentityid}` : null;
   }
   // A visit that needs checking (HR) lands on the attendance grid, filtered to what is flagged.
   if (type === "AttendanceSheet") {

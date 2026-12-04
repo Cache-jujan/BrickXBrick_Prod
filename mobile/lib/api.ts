@@ -285,6 +285,17 @@ export async function reviewVisitSheet(sheetId: string, decision: "Acknowledged"
   return data;
 }
 
+// ---- Pay runs waiting for approval (R3): totals only, never a per-worker amount ----
+export type PayRunRow = { runId: string; status: string; payGroup: string; startDate: string; endDate: string; payday: string; workers: number; gross?: string; deductions?: string; net?: string; warningCount?: number; share?: string };
+export const fetchPayRuns = async () => (await getJson<{ runs: PayRunRow[] }>("/api/pay-runs", "Failed to load pay runs")).runs;
+async function payRunStep(runId: string, step: "approve" | "return", body?: object) {
+  const res = await apiFetch(`${API_URL}/api/pay-runs/${runId}/${step}`, { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `The pay run could not be updated (${res.status})`);
+}
+export const approvePayRun = (runId: string) => payRunStep(runId, "approve");
+export const returnPayRun = (runId: string, comment: string) => payRunStep(runId, "return", { comment });
+
 export async function fetchActiveProjects(): Promise<Project[]> {
   const res = await apiFetch(`${API_URL}/api/projects?status=Active`, {
     headers: authHeaders(),

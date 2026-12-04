@@ -12,9 +12,11 @@
 //   POST   /:id/return               { comment } Submitted -> Returned (GM)
 //   POST   /:id/release              Approved -> Released: payslips are locked (HR)
 //   POST   /:id/paid                 mark every payslip paid (HR)
+//   POST   /payslips/:id/received-photo  multipart photo of the signed received sheet -> { receivedPhotoKey } (HR, Released run)
 //   POST   /payslips/:id/paid        { receivedPhotoKey? } mark one payslip paid (HR)
 const express = require("express");
 const crypto = require("crypto");
+const multer = require("multer");
 const { query, withTransaction } = require("../lib/db");
 const { requireAuth } = require("../middleware/auth");
 const { requireRole } = require("../middleware/requireRole");
@@ -25,6 +27,8 @@ const { notify, activeGeneralManagerIds } = require("../lib/notify");
 const { getPayrollSettings } = require("../lib/payrollSettings");
 const { centavosToPesos, dayInput } = require("../lib/workforceRules");
 const { ensurePeriod, buildDraft, planRun, MANUAL_KINDS, GROUPS_BUILT } = require("../lib/payRuns");
+const { uploadBuffer, keyFromPublicUrl, getSignedReadUrl } = require("../lib/r2");
+const { inspectUpload } = require("../lib/fileSafety");
 
 const HR = "HR & Payroll Officer";
 const GM = "General Manager";
@@ -114,7 +118,9 @@ async function runDetail(client, id, user) {
     out.push({
       payslipId: s.payslipid, workerId: s.workerid, workerCode: s.workercode, fullName: s.fullname,
       gross: money(s.grosscentavos), deductions: money(s.deductionscentavos), net: money(s.netcentavos),
-      locked: s.locked, paidAt: tstamp(s.paidat), receivedPhotoKey: s.receivedphotokey, lines: ls.map(lineOut),
+      locked: s.locked, paidAt: tstamp(s.paidat), receivedPhotoKey: s.receivedphotokey,
+      receivedPhotoUrl: s.receivedphotokey ? await getSignedReadUrl(s.receivedphotokey).catch(() => null) : null,
+      lines: ls.map(lineOut),
     });
   }
   const head = {
@@ -137,7 +143,12 @@ router.get("/", requireRole(HR, GM, PM), wrap(async (req, res) => {
       GROUP BY r.runId, p.periodId ORDER BY p.startDate DESC, p.payGroup`
   );
   if (req.user.role !== PM) {
-    return res.json({ runs: r.rows.map((x) => ({ runId: x.runid, status: x.status, payGroup: x.paygroup, startDate: x.startdate, endDate: x.enddate, payday: x.payday, workers: x.workers, gross: money(x.gross), deductions: money(x.deductions), net: money(x.net) })) });
+    // The phone's Approvals tab shows how many warnings a waiting run has, without any per-worker figure.
+    const warningCount = new Map();
+    for (const x of r.rows.filter((row) => row.status === "Submitted")) {
+      warningCount.set(x.runid, (await planRun({ query }, x.runid)).warnings.reduce((n, w) => n + w.count, 0));
+    }
+    return res.json({ runs: r.rows.map((x) => ({ runId: x.runid, status: x.status, payGroup: x.paygroup, startDate: x.startdate, endDate: x.enddate, payday: x.payday, workers: x.workers, gross: money(x.gross), deductions: money(x.deductions), net: money(x.net), ...(warningCount.has(x.runid) ? { warningCount: warningCount.get(x.runid) } : {}) })) });
   }
   const share = await query(
     `SELECT ps.runId, COALESCE(SUM(pl.amountCentavos), 0) AS share, COUNT(DISTINCT ps.workerId)::int AS workers
@@ -322,6 +333,27 @@ async function markPaid(client, run, payslipIds, receivedPhotoKey) {
   return left.rows[0].n === 0;
 }
 
+const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+const ALLOWED_PHOTO_TYPES = ["image/jpeg", "image/png"];
+
+router.post("/payslips/:id/received-photo", requireRole(HR), (req, res, next) => {
+  photoUpload.single("photo")(req, res, (err) => {
+    if (!err) return next();
+    if (err instanceof multer.MulterError) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "The photo must be 10 MB or smaller" : err.message });
+    return next(err);
+  });
+}, wrap(async (req, res) => {
+  const payslipId = uuid(req.params.id, { field: "id", label: "Payslip" });
+  if (!req.file) throw httpError(400, "A photo is required");
+  if (!ALLOWED_PHOTO_TYPES.includes(req.file.mimetype)) throw httpError(400, "The photo must be a JPEG or PNG");
+  const slip = await query("SELECT s.runId, r.status FROM payslips s JOIN pay_runs r ON r.runId = s.runId WHERE s.payslipId = $1", [payslipId]);
+  if (slip.rowCount === 0) throw httpError(404, "Payslip not found");
+  if (slip.rows[0].status !== "Released") throw httpError(409, "Photos of received sheets are added while the run is Released.");
+  const safe = await inspectUpload(req.file.buffer, req.file.mimetype, ALLOWED_PHOTO_TYPES); // re-encodes and strips metadata
+  const url = await uploadBuffer(safe.buffer, { contentType: safe.mimetype, keyPrefix: `payslip-received/${slip.rows[0].runid}` });
+  res.status(201).json({ receivedPhotoKey: keyFromPublicUrl(url) });
+}));
+
 router.post("/payslips/:id/paid", requireRole(HR), wrap(async (req, res) => {
   const payslipId = uuid(req.params.id, { field: "id", label: "Payslip" });
   const key = req.body?.receivedPhotoKey === undefined || req.body?.receivedPhotoKey === null || req.body?.receivedPhotoKey === ""
@@ -330,6 +362,7 @@ router.post("/payslips/:id/paid", requireRole(HR), wrap(async (req, res) => {
   const runId = await withTransaction(async (client) => {
     const slip = await client.query("SELECT runId, paidAt FROM payslips WHERE payslipId = $1", [payslipId]);
     if (slip.rowCount === 0) throw httpError(404, "Payslip not found");
+    if (key && !key.startsWith(`payslip-received/${slip.rows[0].runid}/`)) throw new InputError("That photo belongs to another pay run", "receivedPhotoKey");
     const run = await lockRun(client, slip.rows[0].runid);
     needStatus(run, "Released");
     if (slip.rows[0].paidat) throw httpError(409, "This payslip is already marked paid.");

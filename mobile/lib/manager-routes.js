@@ -9,7 +9,7 @@ export const MANAGER_TABS = ["index", "attendance", "approvals", "disputes", "ac
 
 // Notification entity types by the tab that handles them.
 export const ATTENDANCE_TYPES = ["AttendanceSheet", "Checkin"];
-export const APPROVAL_TYPES = []; // CA2 (cash advances), R3 (pay runs) add theirs here
+export const APPROVAL_TYPES = ["PayRun"]; // CA2 (cash advances) adds its own here
 export const DISPUTE_TYPES = []; // D2 adds "Dispute" here
 
 /** The route for a manager-role notification, or null for "mark read only". n.relatedentitytype / relatedentityid. */
@@ -35,3 +35,15 @@ export function hoursText(line) {
   if (line.otHours !== null && line.otHours !== undefined && Number(line.otHours) > 0) parts.push(`${Number(line.otHours)} OT`);
   return parts.join(" + ");
 }
+
+/** "2026-03-02" and "2026-03-07" -> "Mar 2 – Mar 7, 2026" (the pay period on a card). */
+export function periodText(startDate, endDate) {
+  const m = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const part = (d) => { const [y, mo, da] = String(d).split("-").map(Number); return { y, text: `${m[mo - 1]} ${da}` }; };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(startDate)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(endDate))) return "";
+  const a = part(startDate); const b = part(endDate);
+  return `${a.text} – ${b.text}, ${b.y}`;
+}
+
+/** Pay runs the General Manager can act on from the phone: the ones waiting for approval, newest first. */
+export const waitingRuns = (runs) => (Array.isArray(runs) ? runs.filter((r) => r.status === "Submitted") : []);
