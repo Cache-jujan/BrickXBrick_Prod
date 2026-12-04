@@ -316,15 +316,19 @@ run("late attendance after approval waits as an adjustment and is paid on the ne
   f.nextRun = next.body.run.runId;
 });
 
-run("a project manager sees their share of a run and the gross, deductions and net of those workers", async () => {
+run("a project manager sees their own lines and subtotal; net, deductions and other projects' lines only for people assigned to their project today", async () => {
   as(f.pm, "Project Manager");
   const r = await call("GET", `/${runId}`);
   assert.equal(r.status, 200);
   assert.ok(r.body.payslips.length > 0);
   for (const p of r.body.payslips) {
-    assert.ok(p.net !== undefined && p.deductions !== undefined && p.gross !== undefined, "pay amounts are visible to the project manager");
-    assert.ok(p.lines.every((l) => l.projectId === f.pA && ["regular", "ot", "weekly"].includes(l.kind)));
+    // every worker of this fixture is assigned to project A today, so project A's manager sees the whole payslip
+    assert.equal(p.fullView, true);
+    assert.ok(p.net !== undefined && p.deductions !== undefined && p.gross !== undefined);
+    assert.ok(p.lines.some((l) => l.projectId === f.pA));
   }
+  const splitFull = r.body.payslips.find((p) => p.workerId === f.w5);
+  assert.ok(splitFull.lines.some((l) => l.projectId === f.pB), "the other project's lines show for someone assigned here today");
   assert.equal(r.body.warnings.length, 0);
   assert.deepEqual(Object.keys(r.body.totals).sort(), ["deductions", "gross", "net", "share", "workers"]);
   const sumNet = r.body.payslips.reduce((t, p) => t + Math.round(Number(p.net) * 100), 0);
@@ -336,9 +340,28 @@ run("a project manager sees their share of a run and the gross, deductions and n
   as(f.pm2, "Project Manager");
   const b = await call("GET", `/${runId}`);
   assert.deepEqual(b.body.payslips.map((p) => p.workerId), [f.w5]);
-  assert.equal(b.body.payslips[0].share, "243.75");
+  const limited = b.body.payslips[0];
+  assert.equal(limited.share, "243.75", "the subtotal of the lines on project B");
+  // Worker Split is assigned to project A today, so project B's manager gets only B's lines and the subtotal.
+  assert.equal(limited.fullView, false);
+  for (const key of ["gross", "deductions", "net", "caBalanceAfter"]) assert.equal(limited[key], undefined, `${key} is not sent`);
+  assert.ok(limited.lines.length > 0 && limited.lines.every((l) => l.projectId === f.pB));
+  assert.equal(b.body.totals.net, "0.00");
+  assert.equal(b.body.totals.share, "243.75");
+  assert.ok(!JSON.stringify(b.body).includes(f.pA), "nothing from project A leaves in the response");
   const list = await call("GET", "/");
   assert.ok(list.body.runs.every((x) => x.share !== undefined && x.gross !== undefined && x.net !== undefined));
+  assert.equal(list.body.runs.find((x) => x.runId === runId).net, "0.00");
+  // Once Worker Split is assigned to project B today as well, project B's manager sees the whole payslip.
+  await db.query("SAVEPOINT moved");
+  await db.query("UPDATE worker_assignments SET toDate = '2026-01-02' WHERE workerId = $1 AND projectId = $2", [f.w5, f.pA]);
+  await db.query("INSERT INTO worker_assignments (workerId, projectId, fromDate) VALUES ($1, $2, '2026-01-03')", [f.w5, f.pB]);
+  const full = (await call("GET", `/${runId}`)).body.payslips[0];
+  assert.equal(full.fullView, true);
+  assert.ok(full.net !== undefined && full.deductions !== undefined);
+  assert.ok(full.lines.some((l) => l.projectId === f.pA), "and the other project's lines");
+  assert.notEqual((await call("GET", "/")).body.runs.find((x) => x.runId === runId).net, "0.00");
+  await db.query("ROLLBACK TO SAVEPOINT moved");
   as(f.sm, "Site Manager");
   assert.equal((await call("GET", `/${runId}`)).status, 403);
   // A project manager with no work in the run

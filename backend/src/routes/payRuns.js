@@ -45,7 +45,6 @@ const payExcel = require("../lib/payExcel");
 const HR = "HR & Payroll Officer";
 const GM = "General Manager";
 const PM = "Project Manager";
-const EARNING_KINDS = ["regular", "ot", "weekly"]; // what a Project Manager's share is made of
 
 const router = express.Router();
 router.use(requireAuth);
@@ -97,6 +96,15 @@ const lineOut = (l) => ({
   sourceType: l.sourcetype, sourceIds: l.sourceids, reason: l.reason,
 });
 
+// People whose assignment today is on a project this Project Manager manages. Only for them may the PM see the whole payslip.
+const CURRENT_ASSIGNMENT_ON_MY_PROJECT = `EXISTS (SELECT 1 FROM worker_assignments wa JOIN projects mp ON mp.projectId = wa.projectId
+    WHERE wa.workerId = ps.workerId AND mp.projectManagerId = $1 AND wa.fromDate <= (NOW() AT TIME ZONE 'Asia/Manila')::date
+      AND (wa.toDate IS NULL OR wa.toDate >= (NOW() AT TIME ZONE 'Asia/Manila')::date))`;
+async function myCurrentWorkerIds(client, user, runId) {
+  const r = await client.query(`SELECT ps.workerId FROM payslips ps WHERE ps.runId = $2 AND ${CURRENT_ASSIGNMENT_ON_MY_PROJECT}`, [user.id, runId]);
+  return new Set(r.rows.map((x) => x.workerid));
+}
+
 async function myProjectIds(user) {
   const r = await query("SELECT projectId FROM projects WHERE projectManagerId = $1", [user.id]);
   return new Set(r.rows.map((x) => x.projectid));
@@ -111,6 +119,7 @@ async function runDetail(client, id, user) {
   if (!run) throw httpError(404, "Pay run not found");
   const [slips, lines] = await Promise.all([client.query(SLIP_SQL, [id]), client.query(LINE_SQL, [id])]);
   const mine = user.role === PM ? await myProjectIds(user) : null;
+  const assignedHere = mine ? await myCurrentWorkerIds(client, user, id) : new Set();
   const byLines = new Map();
   for (const l of lines.rows) { if (!byLines.has(l.payslipid)) byLines.set(l.payslipid, []); byLines.get(l.payslipid).push(l); }
 
@@ -120,14 +129,19 @@ async function runDetail(client, id, user) {
   for (const s of slips.rows) {
     let ls = byLines.get(s.payslipid) || [];
     if (mine) {
-      ls = ls.filter((l) => l.projectid && mine.has(l.projectid) && EARNING_KINDS.includes(l.kind));
-      if (ls.length === 0) continue;
-      const share = ls.reduce((t, l) => t + Number(l.amountcentavos), 0);
+      // A Project Manager always sees the lines on their own projects and their subtotal. The deductions, the net and the lines of
+      // other projects are shown only for a person whose assignment today is on one of their projects.
+      const own = ls.filter((l) => l.projectid && mine.has(l.projectid));
+      if (own.length === 0) continue;
+      const share = own.reduce((t, l) => t + Number(l.amountcentavos), 0);
       totals.share += share;
       pmCount += 1;
-      // The Project Manager sees the pay amounts of people working on their own projects (only the Site Manager is hours-only).
-      totals.gross += Number(s.grosscentavos); totals.deductions += Number(s.deductionscentavos); totals.net += Number(s.netcentavos);
-      out.push({ payslipId: s.payslipid, workerId: s.workerid, workerCode: s.workercode, fullName: s.fullname, share: money(share), gross: money(s.grosscentavos), deductions: money(s.deductionscentavos), net: money(s.netcentavos), lines: ls.map(lineOut) });
+      const row = { payslipId: s.payslipid, workerId: s.workerid, workerCode: s.workercode, fullName: s.fullname, share: money(share), fullView: assignedHere.has(s.workerid) };
+      if (row.fullView) {
+        totals.gross += Number(s.grosscentavos); totals.deductions += Number(s.deductionscentavos); totals.net += Number(s.netcentavos);
+        Object.assign(row, { gross: money(s.grosscentavos), deductions: money(s.deductionscentavos), net: money(s.netcentavos), lines: ls.map(lineOut) });
+      } else row.lines = own.map(lineOut);
+      out.push(row);
       continue;
     }
     totals = { gross: totals.gross + Number(s.grosscentavos), deductions: totals.deductions + Number(s.deductionscentavos), net: totals.net + Number(s.netcentavos), share: 0 };
@@ -183,21 +197,23 @@ router.get("/", requireRole(HR, GM, PM), wrap(async (req, res) => {
   const share = await query(
     `SELECT ps.runId, COALESCE(SUM(pl.amountCentavos), 0) AS share, COUNT(DISTINCT ps.workerId)::int AS workers
        FROM payslip_lines pl JOIN payslips ps ON ps.payslipId = pl.payslipId JOIN projects pr ON pr.projectId = pl.projectId
-      WHERE pr.projectManagerId = $1 AND pl.kind = ANY($2::text[]) GROUP BY ps.runId`,
-    [req.user.id, EARNING_KINDS]
+      WHERE pr.projectManagerId = $1 GROUP BY ps.runId`,
+    [req.user.id]
   );
+  // gross, deductions and net only of the people whose assignment today is on this PM's projects
   const slipTotals = await query(
     `SELECT ps.runId, COALESCE(SUM(ps.grossCentavos), 0) AS gross, COALESCE(SUM(ps.deductionsCentavos), 0) AS deductions, COALESCE(SUM(ps.netCentavos), 0) AS net
        FROM payslips ps
       WHERE EXISTS (SELECT 1 FROM payslip_lines pl JOIN projects pr ON pr.projectId = pl.projectId
-                     WHERE pl.payslipId = ps.payslipId AND pr.projectManagerId = $1 AND pl.kind = ANY($2::text[]))
+                     WHERE pl.payslipId = ps.payslipId AND pr.projectManagerId = $1)
+        AND ${CURRENT_ASSIGNMENT_ON_MY_PROJECT}
       GROUP BY ps.runId`,
-    [req.user.id, EARNING_KINDS]
+    [req.user.id]
   );
   const pay = new Map(slipTotals.rows.map((x) => [x.runid, x]));
   const mine = new Map(share.rows.map((x) => [x.runid, x]));
   res.json({
-    runs: r.rows.filter((x) => mine.has(x.runid)).map((x) => ({ runId: x.runid, status: x.status, payGroup: x.paygroup, startDate: x.startdate, endDate: x.enddate, payday: x.payday, kind: x.finalworkerid ? "final" : "regular", workers: mine.get(x.runid).workers, share: money(mine.get(x.runid).share), gross: money(pay.get(x.runid).gross), deductions: money(pay.get(x.runid).deductions), net: money(pay.get(x.runid).net) })),
+    runs: r.rows.filter((x) => mine.has(x.runid)).map((x) => ({ runId: x.runid, status: x.status, payGroup: x.paygroup, startDate: x.startdate, endDate: x.enddate, payday: x.payday, kind: x.finalworkerid ? "final" : "regular", workers: mine.get(x.runid).workers, share: money(mine.get(x.runid).share), gross: money(pay.get(x.runid)?.gross || 0), deductions: money(pay.get(x.runid)?.deductions || 0), net: money(pay.get(x.runid)?.net || 0) })),
   });
 }));
 

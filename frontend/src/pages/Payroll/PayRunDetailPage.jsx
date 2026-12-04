@@ -190,9 +190,11 @@ function SlipPanel({ slip, run, role, onClose, onAddLine, onRemoveLine, onPaid, 
         {isPm ? (
           <dl className="pr-sum">
             <div><dt>{t("pr.share")}</dt><dd>{peso(slip.share)}</dd></div>
-            <div><dt>{t("pr.gross")}</dt><dd>{peso(slip.gross)}</dd></div>
-            <div><dt>{t("pr.deductions")}</dt><dd>{peso(slip.deductions)}</dd></div>
-            <div><dt>{t("pr.net")}</dt><dd>{money(slip.net)}</dd></div>
+            {slip.fullView && <>
+              <div><dt>{t("pr.gross")}</dt><dd>{peso(slip.gross)}</dd></div>
+              <div><dt>{t("pr.deductions")}</dt><dd>{peso(slip.deductions)}</dd></div>
+              <div><dt>{t("pr.net")}</dt><dd>{money(slip.net)}</dd></div>
+            </>}
           </dl>
         ) : (
           <dl className="pr-sum">
@@ -384,7 +386,7 @@ export function PayRunDetailPage() {
                     <td>{s.workerCode}</td>
                     <td>{s.fullName}{s.paidAt && <> <span className="pr-paid">✓ {t("pr.paid")}</span></>}</td>
                     <td>{sites.join(", ") || "—"}</td>
-                    {isPm ? <><td className="pr-num">{peso(s.share)}</td><td className="pr-num">{peso(s.gross)}</td><td className="pr-num">{peso(s.deductions)}</td><td className="pr-num">{money(s.net)}</td></> : (
+                    {isPm ? <><td className="pr-num">{peso(s.share)}</td><td className="pr-num">{s.fullView ? peso(s.gross) : "—"}</td><td className="pr-num">{s.fullView ? peso(s.deductions) : "—"}</td><td className="pr-num">{s.fullView ? money(s.net) : "—"}</td></> : (
                       <>
                         <td className="pr-num">{days || "—"}</td><td className="pr-num">{fmtHours(regular)}</td><td className="pr-num">{fmtHours(ot)}</td>
                         <td className="pr-num">{fmtHours(late)}</td><td className="pr-num">{peso(s.gross)}</td><td className="pr-num">{ca ? pesoFromCentavos(ca) : "—"}</td>
