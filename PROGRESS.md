@@ -2,6 +2,13 @@
 
 Update this file at the end of every item and session.
 
+## Session 5 setup check (2026-12-04)
+
+- Local Postgres: was down after a restart; started with the pg_ctl command in CLAUDE.md. `pg_isready` on 5433 accepts connections; every database command in this session sets `DATABASE_URL` to the local `jjcr_dev` inline. Neon not used.
+- git status: two untracked anonymized fixtures (`inputs/payroll-office-fixture.json`, `inputs/payroll-immersion-fixture.json`) were committed as the first commit on `session-5` (created from `session-4`); the tree was clean after that.
+- inputs/: payroll-office-fixture.json and payroll-immersion-fixture.json are present.
+- Session 4 review decisions done first, one commit each: PM sees gross, deductions and net for own projects (87e2da9); payslip Week# = released runs this year for the pay group + 1, stored on the pay period, editable by HR in a Draft (a1ee47a, migration 087); final pay warns above 2 weeks (see git log). Session 4 defaults below are CONFIRMED by the owner, with these changes: R4 Week# is no longer the ISO week; CA3 final pay still covers every unpaid day but warns above 2 weeks; the Project Manager sees pay amounts for their own projects (only the Site Manager is hours-only).
+
 ## Session 2 setup check (2026-12-04)
 
 - Local Postgres: was down after a restart; started with the pg_ctl command in CLAUDE.md. `pg_isready` on 5433 accepts connections; `npm run migrate` prints "nothing to apply" (001-078). Neon not used.
@@ -138,12 +145,12 @@ Checked: import preview/commit are HR only (tests: GM, PM, SM, Purchaser, Admin 
 - Defaults to confirm: Crew is a segment inside the Visits tab (not a sixth bottom tab); the manager Approvals and Disputes tabs are empty states with extension points in lib/manager-routes.js.
 - Owner before session 4: run the A4/A5/P1/P2 manual tests above; Firebase + EAS dev build; set PUSH_ENABLED=true (optional EXPO_ACCESS_TOKEN); `npm install` in mobile (expo-notifications and expo-camera are in package.json but node_modules here is incomplete); review the session-3 branch.
 
-## Defaults to confirm (session 4)
+## Defaults to confirm (session 4) - all CONFIRMED by the owner at the session 4 review (2026-12-04), with the changes in the session 5 setup check
 - R2: weekly allowances are typed by HR as manual lines on each run (no standing per-worker allowance exists yet). Office and OJT runs are refused until the office pay session. Submit and approve are refused while attendance changed after the build (return, rebuild). A flat weekly person is paid for the week even with no attendance. Sunday work goes to the next period. A rebuild gives payslips new ids (manual lines keep theirs).
 - CA1: a worker's cash advance deduction is the installment of each open advance (the whole remainder when there is no installment) plus any balance that belongs to no advance; it stops at the net floor (setting `ca_net_floor_pesos`, default 0), checked in centavos on gross minus other deductions. A worker with no attendance has no slip, so nothing is deducted and the balance waits. Release is refused (409) if the balance became lower than a line takes (another run released first): build again.
 - CA2: a request needs a project for site workers (the Site Manager or PM files it from that project's crew); a worker counts as on the project if assigned today or recorded there in the last 14 days. Approval of office/OJT requests is the GM only. The Site Manager can withdraw a waiting request. The approved amount and installment are never shown to the Site Manager.
 - CA3: a final pay run is one person's own period from the day after their last released period (or the start of their last stint) to their last working day, in `pay_periods.finalWorkerId`; the weekly run leaves that person out for those days. The final run pays all attendance since the last released period, however many weeks.
-- R4: Week# on the payslip is the ISO week of the period start (the client's example '24 of 2026' for June 29 - July 4 is not ISO, which gives 27); four payslips a page (two columns) instead of three, because three do not fit at a readable size; a person split across sites is printed on the received sheet and counted in the cash of the site with most of their pay.
+- R4 (CHANGED at the review): Week# on the payslip is the number of released pay runs this calendar year for that pay group + 1, stored on the pay period (`pay_periods.weekNumber`, migration 087) the first time the run is built and editable by HR while the run is a Draft. A project manager's pay view shows a split-site worker's whole gross, deductions and net, not only the share on their project. Four payslips a page (two columns) instead of three, because three do not fit at a readable size; a person split across sites is printed on the received sheet and counted in the cash of the site with most of their pay.
 
 ## Session 4 recheck (2026-12-04)
 - Tests: backend 1208 pass (three full runs in a row), mobile 247 pass, web lint, build, i18n:check and 23 util tests clean; a second `npm run migrate` prints "nothing to apply" on jjcr_dev and jjcr_fresh (migrations 083-086).
