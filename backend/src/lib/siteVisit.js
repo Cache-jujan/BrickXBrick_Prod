@@ -538,6 +538,55 @@ async function reviewVisit({ user, sheetId, decision, comment }, deps = {}) {
   });
 }
 
+/** The Monday on or before a date (YYYY-MM-DD). */
+function mondayOf(day) {
+  const dow = new Date(`${day}T00:00:00Z`).getUTCDay(); // 0 = Sunday
+  return addDays(day, -((dow + 6) % 7));
+}
+
+/**
+ * The week grid (A5): one row per project, one column per day (Monday to Sunday), each cell the visits recorded that day
+ * with their flag counts and the Project Manager's decision. A Project Manager only gets their own projects; the
+ * General Manager and HR get all of them. Hours only: no rate or amount of money is read here.
+ *   query.weekStart  any date in the week (default: this week, Manila time); it is moved back to the Monday
+ */
+async function loadGrid(user, query, { now = new Date(), client = { query: db.query } } = {}) {
+  if (query.weekStart !== undefined && !isIsoDate(query.weekStart)) throw bad("weekStart must be a date (YYYY-MM-DD)");
+  const weekStart = mondayOf(query.weekStart || manilaParts(now).date);
+  const weekEnd = addDays(weekStart, 6);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const scope = user.role === "Project Manager" ? "AND p.projectManagerId = $3" : "";
+  const params = user.role === "Project Manager" ? [weekStart, weekEnd, user.id] : [weekStart, weekEnd];
+  const projects = await client.query(
+    `SELECT p.projectId, p.name, p.status
+       FROM projects p
+      WHERE (p.status NOT IN ('Completed', 'Cancelled', 'Archived')
+             OR EXISTS (SELECT 1 FROM attendance_sheets s WHERE s.projectId = p.projectId AND s.workDate BETWEEN $1::date AND $2::date))
+        ${scope}
+      ORDER BY p.name`,
+    params
+  );
+  const ids = projects.rows.map((p) => p.projectid);
+  const sheets = ids.length
+    ? (await client.query(
+        `SELECT s.sheetId, s.projectId, s.workDate, s.visit, s.flags, s.clockSuspect, r.decision,
+                (SELECT COUNT(*)::int FROM attendance_lines l WHERE l.sheetId = s.sheetId AND l.needsHrReview) AS reviewLines
+           FROM attendance_sheets s LEFT JOIN attendance_reviews r ON r.sheetId = s.sheetId
+          WHERE s.projectId = ANY($1::uuid[]) AND s.workDate BETWEEN $2::date AND $3::date
+          ORDER BY s.workDate, s.capturedAt`,
+        [ids, weekStart, weekEnd])).rows
+    : [];
+  return {
+    weekStart, weekEnd, days,
+    projects: projects.rows.map((p) => ({
+      projectId: p.projectid, name: p.name, status: p.status,
+      cells: Object.fromEntries(days.map((d) => [d, sheets
+        .filter((s) => s.projectid === p.projectid && dayText(s.workdate) === d)
+        .map((s) => ({ sheetId: s.sheetid, visit: s.visit, flags: s.flags, reviewLines: s.reviewlines, clockSuspect: s.clocksuspect, decision: s.decision || null }))])),
+    })),
+  };
+}
+
 module.exports = {
-  VISITS, parseVisit, saveVisit, submitVisit, loadMine, loadProjectVisits, reviewVisit, checkinIdFor, rangeFrom,
+  VISITS, parseVisit, saveVisit, submitVisit, loadMine, loadProjectVisits, reviewVisit, checkinIdFor, rangeFrom, loadGrid, mondayOf,
 };

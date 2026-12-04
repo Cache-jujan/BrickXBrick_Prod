@@ -31,6 +31,7 @@ import { EditTimelineModal } from "../../components/milestones/EditTimelineModal
 import { ManagerPicker } from "../../components/projects/ManagerPicker";
 import { BackLink } from "../../components/ui/BackLink";
 import { ProjectActivity } from "../../components/audit/ProjectActivity";
+import { ProjectCrewAttendance } from "../../components/attendance/ProjectCrewAttendance";
 import { useLocale } from "../../i18n/LocaleProvider";
 import { useToast } from "../../components/ui/Toast";
 import "./ProjectDetailPage.css";
@@ -867,6 +868,8 @@ export function ProjectDetailPage() {
           </div>
         </Card>
       )}
+
+      {showCheckinsLink && <ProjectCrewAttendance projectId={project.projectid} />}
 
       {canViewTaskDocuments && <ProjectActivity projectId={project.projectid} />}
 

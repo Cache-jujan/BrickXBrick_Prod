@@ -120,6 +120,10 @@ export function routeForNotification(n, role) {
   if (type === "Checkin") {
     return n.checkin_projectid ? `/projects/${n.checkin_projectid}/checkins?focus=${n.relatedentityid}` : null;
   }
+  // A visit that needs checking (HR) lands on the attendance grid, filtered to what is flagged.
+  if (type === "AttendanceSheet") {
+    return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? "/attendance?flagged=1" : null;
+  }
   // A finished receipt scan: the Submit expense page opens it ready to review.
   if (type === "ReceiptScan") {
     return role === "General Manager" || role === "Project Manager" ? `/expenses/new?scan=${n.relatedentityid}` : null;

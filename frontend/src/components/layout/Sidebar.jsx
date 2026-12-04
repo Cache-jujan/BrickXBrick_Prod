@@ -22,6 +22,7 @@ const NAV_BY_ROLE = {
     { to: "/reports", label: "nav.reports", icon: BarChartIcon },
     { to: "/audit", label: "nav.activity_log", icon: HistoryIcon },
     { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon, end: true },
+    { to: "/attendance", label: "nav.attendance", icon: ClipboardCheckIcon },
     { to: "/hr/workers", label: "nav.workforce", icon: UsersIcon },
     { to: "/hr/payroll-settings", label: "nav.payroll_settings", icon: GearIcon },
   ],
@@ -30,6 +31,7 @@ const NAV_BY_ROLE = {
     { to: "/tickets/queue", label: "nav.tickets", icon: TicketIcon },
     { to: "/tasks/progress-review", label: "nav.progress_review", icon: ClipboardCheckIcon },
     { to: "/projects", label: "nav.projects", icon: FolderIcon },
+    { to: "/attendance", label: "nav.attendance", icon: ClipboardCheckIcon },
     { to: "/requests", label: "nav.open_requests", icon: InboxIcon },
     { to: "/expenses", label: "nav.expenses", icon: WalletIcon, end: true },
     { to: "/expenses/new", label: "nav.submit_expense", icon: ReceiptPlusIcon, end: true },
@@ -53,6 +55,7 @@ const NAV_BY_ROLE = {
 
   "HR & Payroll Officer": [
     { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon, end: true },
+    { to: "/attendance", label: "nav.attendance", icon: ClipboardCheckIcon },
     { to: "/hr/workers", label: "nav.workforce", icon: UsersIcon },
     { to: "/hr/payroll-settings", label: "nav.payroll_settings", icon: GearIcon },
     { to: "/audit", label: "nav.activity_log", icon: HistoryIcon },

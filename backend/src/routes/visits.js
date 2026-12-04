@@ -6,6 +6,7 @@
 //     GET   /mine             their own sheets, hours only
 //     GET   /config           { photoLimit, regularHours, otCapHours } so the phone can cache the visit limits
 //   Project Manager (own projects), General Manager, HR (read only)
+//     GET   /grid?weekStart       the week's visits per project and day, with flag counts (a PM sees only own projects)
 //     GET   /project/:projectId   the project's sheets with photos (?from=&to=)
 //   Project Manager of the project
 //     PATCH /:sheetId/review      Acknowledge or Flag a visit
@@ -102,16 +103,53 @@ router.get("/mine", requireRole(SM), async (req, res, next) => {
   }
 });
 
+router.get("/grid", requireRole(PM, GM, HR), async (req, res, next) => {
+  try {
+    res.json(await siteVisit.loadGrid(req.user, req.query));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// The GM and HR see every project; a Project Manager only their own.
+async function checkProjectAccess(req) {
+  const { projectId } = req.params;
+  if (!isUUID(projectId)) throw new CheckinError(404, "PROJECT_NOT_FOUND", `Project ${projectId} not found`);
+  const project = await query("SELECT projectManagerId FROM projects WHERE projectId = $1", [projectId]);
+  if (project.rowCount === 0) throw new CheckinError(404, "PROJECT_NOT_FOUND", `Project ${projectId} not found`);
+  if (req.user.role === PM && project.rows[0].projectmanagerid !== req.user.id) {
+    throw new CheckinError(403, "NOT_YOUR_PROJECT", "You do not have access to this project");
+  }
+  return projectId;
+}
+
+// The people assigned to the project today (names, codes and positions only: no rate, no pay).
+router.get("/project/:projectId/crew", requireRole(PM, GM, HR), async (req, res, next) => {
+  try {
+    const projectId = await checkProjectAccess(req);
+    const r = await query(
+      `SELECT w.workerId, w.workerCode, w.fullName, w.nickname, s.position, s.payGroup, a.fromDate::text AS since
+         FROM worker_assignments a
+         JOIN workers w ON w.workerId = a.workerId
+         JOIN employment_stints s ON s.workerId = a.workerId
+              AND s.startDate <= (NOW() AT TIME ZONE 'Asia/Manila')::date AND (s.endDate IS NULL OR s.endDate >= (NOW() AT TIME ZONE 'Asia/Manila')::date)
+        WHERE a.projectId = $1 AND a.fromDate <= (NOW() AT TIME ZONE 'Asia/Manila')::date
+          AND (a.toDate IS NULL OR a.toDate >= (NOW() AT TIME ZONE 'Asia/Manila')::date)
+        ORDER BY w.fullName`,
+      [projectId]
+    );
+    res.json({
+      projectId,
+      crew: r.rows.map((x) => ({ workerId: x.workerid, workerCode: x.workercode, fullName: x.fullname, nickname: x.nickname, position: x.position, payGroup: x.paygroup, since: x.since })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get("/project/:projectId", requireRole(PM, GM, HR), async (req, res, next) => {
   try {
-    const { projectId } = req.params;
-    if (!isUUID(projectId)) throw new CheckinError(404, "PROJECT_NOT_FOUND", `Project ${projectId} not found`);
-    const project = await query("SELECT projectManagerId FROM projects WHERE projectId = $1", [projectId]);
-    if (project.rowCount === 0) throw new CheckinError(404, "PROJECT_NOT_FOUND", `Project ${projectId} not found`);
-    // The GM and HR see every project; a Project Manager only their own.
-    if (req.user.role === PM && project.rows[0].projectmanagerid !== req.user.id) {
-      throw new CheckinError(403, "NOT_YOUR_PROJECT", "You do not have access to this project");
-    }
+    const projectId = await checkProjectAccess(req);
     res.json(await siteVisit.loadProjectVisits(projectId, req.query));
   } catch (err) {
     next(err);

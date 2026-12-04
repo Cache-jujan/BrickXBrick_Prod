@@ -370,6 +370,53 @@ run("project view: the PM sees only own projects; GM and HR see all; photos come
   assert.ok(!/rate|peso|centavo/i.test(JSON.stringify(mine.body)));
 });
 
+test("mondayOf: any day moves back to that week's Monday", () => {
+  const { mondayOf } = require("../src/lib/siteVisit");
+  assert.equal(mondayOf("2026-12-07"), "2026-12-07");
+  assert.equal(mondayOf("2026-12-09"), "2026-12-07");
+  assert.equal(mondayOf("2026-12-13"), "2026-12-07"); // Sunday belongs to the week before the next Monday
+  assert.equal(mondayOf("2027-01-01"), "2026-12-28");
+});
+
+run("grid: the PM sees only own projects, GM and HR see all; cells carry visits, flag counts and the decision; hours only", async () => {
+  const f = await fresh("gr");
+  const other = await fresh("gr2");
+  const sent = await call("POST", "/", await visit(f), f.as);
+  assert.equal(sent.status, 201);
+  await call("POST", "/", await visit(other), other.as);
+  const today = (await db.query("SELECT (NOW() AT TIME ZONE 'Asia/Manila')::date::text AS d")).rows[0].d;
+  const pm = { id: f.pm, role: "Project Manager" };
+  const mine = await call("GET", `/grid?weekStart=${today}`, null, pm);
+  assert.equal(mine.status, 200, JSON.stringify(mine.body));
+  assert.deepEqual(mine.body.projects.map((p) => p.projectId), [f.project]);
+  assert.equal(mine.body.days.length, 7);
+  assert.equal(new Date(`${mine.body.weekStart}T00:00:00Z`).getUTCDay(), 1, "the week starts on a Monday");
+  const cell = mine.body.projects[0].cells[today];
+  assert.deepEqual(cell.map((c) => [c.visit, c.decision]), [["EndOfDay", null]]);
+  assert.ok(Array.isArray(cell[0].flags) && Number.isInteger(cell[0].reviewLines));
+  await call("PATCH", `/${sent.body.sheetId}/review`, { decision: "Acknowledged" }, pm);
+  assert.equal((await call("GET", `/grid?weekStart=${today}`, null, pm)).body.projects[0].cells[today][0].decision, "Acknowledged");
+  const all = (await call("GET", `/grid?weekStart=${today}`, null, { id: ids.gm, role: "General Manager" })).body.projects.map((p) => p.projectId);
+  assert.ok(all.includes(f.project) && all.includes(other.project));
+  assert.ok((await call("GET", `/grid?weekStart=${today}`, null, { id: ids.hr, role: "HR & Payroll Officer" })).body.projects.some((p) => p.projectId === other.project));
+  assert.equal((await call("GET", "/grid", null, f.as)).status, 403, "a Site Manager has no grid");
+  assert.equal((await call("GET", "/grid?weekStart=tomorrow", null, pm)).status, 400);
+  assert.equal((await call("GET", "/grid?weekStart=2020-01-01", null, pm)).body.projects.every((p) => Object.values(p.cells).every((c) => c.length === 0)), true);
+  assert.ok(!/rate|peso|centavo/i.test(JSON.stringify(mine.body)));
+});
+
+run("project crew: the PM of the project, GM and HR read names and positions; no pay; another PM and a Site Manager are refused", async () => {
+  const f = await fresh("pc");
+  const other = await fresh("pc2");
+  const mine = await call("GET", `/project/${f.project}/crew`, null, { id: f.pm, role: "Project Manager" });
+  assert.equal(mine.status, 200, JSON.stringify(mine.body));
+  assert.deepEqual(mine.body.crew.map((c) => c.fullName).sort(), ["Worker A pc", "Worker B pc"]);
+  assert.ok(!/rate|peso|centavo/i.test(JSON.stringify(mine.body)));
+  assert.equal((await call("GET", `/project/${f.project}/crew`, null, { id: other.pm, role: "Project Manager" })).status, 403);
+  assert.equal((await call("GET", `/project/${f.project}/crew`, null, { id: ids.hr, role: "HR & Payroll Officer" })).status, 200);
+  assert.equal((await call("GET", `/project/${f.project}/crew`, null, f.as)).status, 403);
+});
+
 run("review: only the project's PM; Flagged needs a comment, tells the Site Manager and is audited", async () => {
   const f = await fresh("rv");
   const other = await fresh("rv2");
