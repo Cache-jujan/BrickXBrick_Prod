@@ -113,6 +113,7 @@ app.use("/api/purchase-orders", purchaseOrderRoutes); // Purchaser PO number (th
 app.use("/api/receipts", receiptRoutes);          // F6 OCR receipt scanning
 app.use("/api/sync", syncRoutes);                 // F10 offline sync
 app.use("/api/reports", reportRoutes);            // F11 financial analytics
+app.use("/api/labor-cost", require("./routes/laborCost")); // X1 labor cost from released payroll (GM, PM own projects)
 app.use("/api/payroll-settings", payrollSettingsRoutes); // W4 payroll limits, editable
 app.use("/api/pay-runs", payRunsRoutes);
 app.use("/api/disputes", require("./routes/disputes")); // D1 disputes: file, verify, decide, escalate

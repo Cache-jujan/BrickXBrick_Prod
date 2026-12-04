@@ -50,6 +50,7 @@ export function ContractMargin({ projects, totals }) {
         {t("rep.cash_position", { amount: PESO_EXACT.format(tc.cashPosition) })}
         {tc.cashPosition < 0 ? ` ${t("rep.cash_financing")}` : ""}
         {tc.laborIncludedInPrices ? ` ${t("rep.labor_in_prices")}` : ""}
+        {` ${t(`rep.labor_source_${tc.laborSource || "plan"}`)}`}
       </p>
     </>
   );

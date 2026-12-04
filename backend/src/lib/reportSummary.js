@@ -239,6 +239,7 @@ function contractFigures(buckets, money) {
   let laborKnown = true;
   let laborIncluded = false;
   let contractCount = 0;
+  let payrollCount = 0;
 
   for (const bucket of buckets) {
     const id = bucket.project.projectId;
@@ -247,10 +248,14 @@ function contractFigures(buckets, money) {
     const amountCents = toCents(row.contractAmount, `contract amount of ${bucket.project.name}`);
     const paidCents = row.collected === null || row.collected === undefined ? 0 : toCents(row.collected, "client payments");
     const laborRow = labor.get(id);
-    const plannedLaborCents =
+    const bomLaborCents =
       laborRow && laborRow.budgetedLabor !== null && laborRow.budgetedLabor !== undefined
         ? toCents(laborRow.budgetedLabor, `planned labor of ${bucket.project.name}`)
         : null;
+    // X1: once the project has a released pay run, the margin uses what payroll really paid for labor.
+    const fromPayroll = laborRow && Number.isInteger(laborRow.actualCentavos);
+    const plannedLaborCents = fromPayroll ? laborRow.actualCentavos : bomLaborCents;
+    if (fromPayroll) payrollCount += 1;
     const beforeLaborCents = amountCents - bucket.cumulativeCents;
     perProject.set(id, {
       contractAmount: toPesos(amountCents),
@@ -258,6 +263,7 @@ function contractFigures(buckets, money) {
       collectedPct: percent(paidCents, amountCents),
       marginBeforeLabor: toPesos(beforeLaborCents),
       budgetedLabor: plannedLaborCents === null ? null : toPesos(plannedLaborCents),
+      laborSource: fromPayroll ? "payroll" : "plan",
       laborIncludedInPrices: Boolean(laborRow && laborRow.laborIncluded),
       marginAfterLabor: plannedLaborCents === null ? null : toPesos(beforeLaborCents - plannedLaborCents),
       marginAfterLaborPct: plannedLaborCents === null ? null : percent(beforeLaborCents - plannedLaborCents, amountCents),
@@ -286,6 +292,7 @@ function contractFigures(buckets, money) {
       collectedPct: percent(collectedCents, contractCents),
       marginBeforeLabor: toPesos(beforeLabor),
       budgetedLabor: laborKnown ? toPesos(laborCents) : null,
+      laborSource: payrollCount === 0 ? "plan" : payrollCount === contractCount ? "payroll" : "mixed",
       laborIncludedInPrices: laborIncluded,
       marginAfterLabor: laborKnown ? toPesos(beforeLabor - laborCents) : null,
       marginAfterLaborPct: laborKnown ? percent(beforeLabor - laborCents, contractCents) : null,
@@ -415,7 +422,11 @@ async function getReportSummary(queryFn, { projectIds, from, to }, now = new Dat
     loadContracts(queryFn, { projectIds, to }),
     loadBudgetedLabor(queryFn, projectIds),
   ]);
-  return buildSummary(ordered, spendRows, warningRows, now, { from, to }, { contracts, labor });
+  // X1: payroll labor to date replaces the BOM plan for projects that have a released run (lazy require: laborCost uses this file).
+  const actual = await require("./laborCost").actualLaborToDate({ query: queryFn }, projectIds, to);
+  const merged = projectIds.filter((id) => actual.has(id) && !labor.some((l) => l.projectId === id)).map((id) => ({ projectId: id, budgetedLabor: null, laborIncluded: false }));
+  const withActual = [...labor, ...merged].map((l) => (actual.has(l.projectId) ? { ...l, actualCentavos: actual.get(l.projectId) } : l));
+  return buildSummary(ordered, spendRows, warningRows, now, { from, to }, { contracts, labor: withActual });
 }
 
 module.exports = {
