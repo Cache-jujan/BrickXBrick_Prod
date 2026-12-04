@@ -259,6 +259,7 @@ async function loadRunData(client, runId) {
   if (!run) return null;
   const slips = (await client.query(
     `SELECT ps.payslipId, ps.workerId, w.workerCode, w.fullName, ps.grossCentavos, ps.deductionsCentavos, ps.netCentavos,
+            ps.caBalanceAfterCentavos,
             (SELECT s.position FROM employment_stints s WHERE s.workerId = ps.workerId AND s.startDate <= $2::date ORDER BY s.startDate DESC LIMIT 1) AS position
        FROM payslips ps JOIN workers w ON w.workerId = ps.workerId WHERE ps.runId = $1 ORDER BY w.fullName, w.workerCode`, [runId, run.enddate]
   )).rows;
@@ -285,6 +286,7 @@ async function loadRunData(client, runId) {
     });
     const slip = {
       payslipId: s.payslipid, worker: { workerId: s.workerid, code: s.workercode, fullName: s.fullname, position: s.position },
+      caBalanceAfterCentavos: s.cabalanceaftercentavos === null ? null : Number(s.cabalanceaftercentavos),
       grossCentavos: Number(s.grosscentavos), deductionsCentavos: Number(s.deductionscentavos), netCentavos: Number(s.netcentavos), lines: ls,
       sites: [...new Set(ls.filter((l) => l.projectName && ["regular", "ot", "weekly"].includes(l.kind)).map((l) => l.projectName))],
     };

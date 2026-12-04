@@ -12,6 +12,7 @@
 const { computeSlip } = require("./payCalc");
 const { getPayrollSettings } = require("./payrollSettings");
 const { httpError } = require("./projectRules");
+const cashAdvances = require("./cashAdvances");
 
 const GROUPS_BUILT = ["site", "immersion"]; // office and OJT are semi-monthly: built with the office pay (session 5)
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,7 +50,8 @@ async function ensurePeriod(client, group, date) {
 
 const stintAt = (stints, date) => stints.find((s) => s.startdate <= date && (!s.enddate || s.enddate >= date)) || null;
 const rateAt = (rates, date) => { let hit = null; for (const r of rates) if (r.effectivedate <= date) hit = r; return hit; };
-const MANUAL_KINDS = ["allowance", "adjustment", "deduction", "cash_advance"];
+// Cash advances are no longer typed in: the ledger (CA1) decides what a run deducts.
+const MANUAL_KINDS = ["allowance", "adjustment", "deduction"];
 
 /** Every payslip of the run and the warnings, from the data as it is now. Writes nothing. */
 async function planRun(client, runId) {
@@ -77,6 +79,8 @@ async function planRun(client, runId) {
   const workerIds = cand.rows.map((r) => r.workerid);
   if (workerIds.length === 0) return { run, slips: [], warnings: [] };
 
+  const caBy = await cashAdvances.balances(client, workerIds);
+  const caFloor = Number(settings.ca_net_floor_pesos || 0) * 100;
   const [people, stintRows, rateRows, assignRows, lineRows, pendingRows, manualRows] = await Promise.all([
     client.query("SELECT workerId, workerCode, fullName FROM workers WHERE workerId = ANY($1::uuid[])", [workerIds]),
     client.query("SELECT workerId, payGroup, startDate::text AS startdate, endDate::text AS enddate FROM employment_stints WHERE workerId = ANY($1::uuid[]) ORDER BY startDate", [workerIds]),
@@ -171,6 +175,7 @@ async function planRun(client, runId) {
       adjMeta.set(a.adjid, { type: "pending", adj: a });
     }
     for (const m of manualBy.get(id) || []) {
+      if (m.kind === "cash_advance") continue; // an older typed line: the ledger decides now
       const entry = { label: m.label, amountCentavos: Number(m.amountcentavos), sourceId: m.lineid, kind: m.kind === "cash_advance" ? "cash_advance" : "other" };
       if (m.kind === "allowance") allowances.push(entry);
       else if (m.kind === "adjustment") adjustments.push(entry);
@@ -178,9 +183,20 @@ async function planRun(client, runId) {
       adjMeta.set(m.lineid, { type: "manual", m });
     }
     if (days.length === 0 && adjustments.length === 0 && allowances.length === 0 && deductions.length === 0) continue;
-    const slip = computeSlip({ payGroup: group, days, allowances, adjustments, deductions, settings: { otMultiplier: settings.payroll_ot_multiplier } });
+    const calc = (extra) => computeSlip({ payGroup: group, days, allowances, adjustments, deductions: [...deductions, ...extra], settings: { otMultiplier: settings.payroll_ot_multiplier } });
+    let slip = calc([]);
     if (slip.lines.length === 0) continue;
-    slips.push({ worker: who, slip, adjMeta, projectNames });
+    // The cash advance: the installment (or the whole balance), but never taking the net under the floor.
+    const ca = caBy.get(id);
+    let caBalanceAfter = null;
+    if (ca) {
+      const planned = cashAdvances.plannedDeduction(ca);
+      const take = cashAdvances.applyFloor(slip.grossCentavos - slip.deductionsCentavos, planned, caFloor);
+      if (take > 0) slip = calc([{ kind: "cash_advance", label: "Cash advance", amountCentavos: take }]);
+      caBalanceAfter = ca.balanceCentavos - take;
+      if (take < planned) warn("ca_carried_forward", { ...who, plannedCentavos: planned, deductedCentavos: take, carriedCentavos: planned - take });
+    }
+    slips.push({ worker: who, slip, adjMeta, projectNames, caBalanceAfter });
   }
 
   // Attendance saved after the run was built: the run must be rebuilt before it moves on.
@@ -192,7 +208,7 @@ async function planRun(client, runId) {
   );
   if (stale.rows[0].n > 0) warn("stale_attendance", { count: stale.rows[0].n });
 
-  const order = ["stale_attendance", "missing_rate", "needs_hr_review", "flagged_sheets", "unacknowledged_sheets", "duplicate_visit"];
+  const order = ["stale_attendance", "ca_carried_forward", "missing_rate", "needs_hr_review", "flagged_sheets", "unacknowledged_sheets", "duplicate_visit"];
   const out = order.filter((c) => warnings.has(c)).map((code) => {
     const items = warnings.get(code);
     const seen = new Set();
@@ -205,6 +221,7 @@ async function planRun(client, runId) {
 function sourceTypeOf(line, meta) {
   if (line.kind === "weekly") return "weekly_rate";
   if (line.kind === "rounding") return "rounding";
+  if (line.kind === "cash_advance") return "ca_ledger";
   if (["regular", "ot", "late"].includes(line.kind)) return "attendance_line";
   const m = line.sourceIds[0] ? meta.get(line.sourceIds[0]) : null;
   if (m && m.type === "pending") return m.adj.sourcetype;
@@ -224,10 +241,10 @@ async function buildDraft(client, runId, actor) {
   await client.query("DELETE FROM payslip_lines WHERE payslipId IN (SELECT payslipId FROM payslips WHERE runId = $1)", [runId]);
   await client.query("DELETE FROM payslips WHERE runId = $1", [runId]);
 
-  for (const { worker, slip, adjMeta } of plan.slips) {
+  for (const { worker, slip, adjMeta, caBalanceAfter } of plan.slips) {
     const ins = await client.query(
-      `INSERT INTO payslips (runId, workerId, grossCentavos, deductionsCentavos, netCentavos) VALUES ($1, $2, $3, $4, $5) RETURNING payslipId`,
-      [runId, worker.workerId, slip.grossCentavos, slip.deductionsCentavos, slip.netRoundedCentavos]
+      `INSERT INTO payslips (runId, workerId, grossCentavos, deductionsCentavos, netCentavos, caBalanceAfterCentavos) VALUES ($1, $2, $3, $4, $5, $6) RETURNING payslipId`,
+      [runId, worker.workerId, slip.grossCentavos, slip.deductionsCentavos, slip.netRoundedCentavos, caBalanceAfter]
     );
     const payslipId = ins.rows[0].payslipid;
     for (const line of slip.lines) {

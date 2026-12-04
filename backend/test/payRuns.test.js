@@ -335,7 +335,7 @@ run("release locks the payslips: the database refuses any change, and every step
   await refused("UPDATE payslip_lines SET amountCentavos = 1 WHERE payslipId = $1", [slip.payslipId], /released payslip cannot be added, changed or deleted/);
   await refused("DELETE FROM payslip_lines WHERE payslipId = $1", [slip.payslipId], /released payslip/);
   await refused("INSERT INTO payslip_lines (payslipId, kind, label, amountCentavos, sourceType, reason) VALUES ($1, 'allowance', 'x', 100, 'manual', 'r')", [slip.payslipId], /released payslip/);
-  await refused("TRUNCATE payslip_lines", [], /cannot be truncated/);
+  await refused("TRUNCATE payslip_lines", [], /cannot be truncated|cannot truncate a table referenced/);
   await refused("UPDATE pay_runs SET status = 'Draft' WHERE runId = $1", [runId], /released pay run cannot be changed/);
   await refused("DELETE FROM pay_runs WHERE runId = $1", [runId], /cannot be deleted/);
   assert.equal((await call("POST", `/${runId}/release`)).status, 409, "released once");

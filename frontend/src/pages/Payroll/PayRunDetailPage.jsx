@@ -15,7 +15,7 @@ import { peso, pesoFromCentavos } from "../../utils/money";
 import { RunStatus, periodLabel } from "./PayRunsPage";
 import "./PayRuns.css";
 
-const MANUAL_KINDS = ["allowance", "adjustment", "deduction", "cash_advance"];
+const MANUAL_KINDS = ["allowance", "adjustment", "deduction"];
 const EARNING_KINDS = ["regular", "ot", "weekly", "allowance", "adjustment"];
 const hundredths = (v) => Math.round(Number(v || 0) * 100);
 const fmtHours = (h) => (h === 0 ? "—" : String(h / 100));
@@ -178,6 +178,7 @@ function SlipPanel({ slip, run, role, onClose, onAddLine, onRemoveLine, onPaid, 
             <div><dt>{t("pr.gross")}</dt><dd>{peso(slip.gross)}</dd></div>
             <div><dt>{t("pr.deductions")}</dt><dd>{peso(slip.deductions)}</dd></div>
             <div><dt>{t("pr.net")}</dt><dd>{money(slip.net)}</dd></div>
+            {slip.caBalanceAfter ? <div><dt>{t("pr.ca_balance")}</dt><dd>{money(slip.caBalanceAfter)}</dd></div> : null}
           </dl>
         )}
         <div className="table-scroll">

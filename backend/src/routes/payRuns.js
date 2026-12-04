@@ -31,6 +31,7 @@ const { recordAudit } = require("../lib/audit");
 const { notify, activeGeneralManagerIds } = require("../lib/notify");
 const { getPayrollSettings } = require("../lib/payrollSettings");
 const { centavosToPesos, dayInput } = require("../lib/workforceRules");
+const cashAdvances = require("../lib/cashAdvances");
 const { ensurePeriod, buildDraft, planRun, MANUAL_KINDS, GROUPS_BUILT } = require("../lib/payRuns");
 const { uploadBuffer, keyFromPublicUrl, getSignedReadUrl } = require("../lib/r2");
 const { inspectUpload } = require("../lib/fileSafety");
@@ -77,7 +78,7 @@ async function audit(client, req, run, action, oldStatus, newStatus, reason) {
 // ---------- reading ----------
 
 const SLIP_SQL = `
-  SELECT ps.payslipId, ps.workerId, w.workerCode, w.fullName, ps.grossCentavos, ps.deductionsCentavos, ps.netCentavos, ps.locked, ps.paidAt, ps.receivedPhotoKey
+  SELECT ps.payslipId, ps.workerId, w.workerCode, w.fullName, ps.grossCentavos, ps.deductionsCentavos, ps.netCentavos, ps.caBalanceAfterCentavos, ps.locked, ps.paidAt, ps.receivedPhotoKey
     FROM payslips ps JOIN workers w ON w.workerId = ps.workerId
    WHERE ps.runId = $1 ORDER BY w.fullName, w.workerCode`;
 const LINE_SQL = `
@@ -125,6 +126,7 @@ async function runDetail(client, id, user) {
     out.push({
       payslipId: s.payslipid, workerId: s.workerid, workerCode: s.workercode, fullName: s.fullname,
       gross: money(s.grosscentavos), deductions: money(s.deductionscentavos), net: money(s.netcentavos),
+      caBalanceAfter: s.cabalanceaftercentavos === null ? null : money(s.cabalanceaftercentavos),
       locked: s.locked, paidAt: tstamp(s.paidat), receivedPhotoKey: s.receivedphotokey,
       receivedPhotoUrl: s.receivedphotokey ? await getSignedReadUrl(s.receivedphotokey).catch(() => null) : null,
       lines: ls.map(lineOut),
@@ -388,6 +390,15 @@ router.post("/:id/release", requireRole(HR), wrap(async (req, res) => {
   await withTransaction(async (client) => {
     const run = await lockRun(client, id);
     needStatus(run, "Approved");
+    // The cash advance deductions go on the ledger now, once per line (a second release of the same line adds nothing).
+    const caLines = await client.query(
+      `SELECT pl.lineId, ps.workerId, pl.amountCentavos FROM payslip_lines pl JOIN payslips ps ON ps.payslipId = pl.payslipId
+        WHERE ps.runId = $1 AND pl.kind = 'cash_advance' ORDER BY ps.workerId, pl.lineId`, [id]
+    );
+    for (const l of caLines.rows) {
+      // eslint-disable-next-line no-await-in-loop
+      await cashAdvances.writeDeductions(client, { workerId: l.workerid, payslipLineId: l.lineid, amountCentavos: Number(l.amountcentavos), actorId: req.user.id, reason: `Deducted from the ${label(run)}` });
+    }
     await client.query("UPDATE payslips SET locked = TRUE WHERE runId = $1", [id]);
     await client.query("UPDATE pay_runs SET status = 'Released', releasedAt = NOW(), releasedBy = $2 WHERE runId = $1", [id, req.user.id]);
     await audit(client, req, run, "pay_run_released", "Approved", "Released");
