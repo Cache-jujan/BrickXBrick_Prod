@@ -52,6 +52,8 @@ const config = {
     // so it works with this mode and with edge-to-edge.
     softwareKeyboardLayoutMode: "resize",
     package: env.androidPackage,
+    // Firebase (FCM) credentials for push: the file is provided by EAS or the environment, never committed.
+    ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
     permissions: ["POST_NOTIFICATIONS"],
     intentFilters: [
       {
@@ -119,6 +121,11 @@ const config = {
         photosPermission: "Allow $(PRODUCT_NAME) to access your photos to attach receipts.",
         cameraPermission: "Allow $(PRODUCT_NAME) to access your camera to capture receipts.",
       },
+    ],
+    [
+      // Push notifications (P1). Only a build with Firebase set up delivers them; Expo Go does not.
+      "expo-notifications",
+      { color: "#BF4307", defaultChannel: "default" },
     ],
     [
       // The in-app camera for "Scan several" (app/expense/batch-capture.tsx). Photos only: no microphone.

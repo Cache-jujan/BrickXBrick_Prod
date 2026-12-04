@@ -125,6 +125,10 @@ export function routeForNotification(n: AppNotification, role: "Purchaser" | "Si
     // A flag points at one check-in: open what was sent, with the PM's comment.
     return (n.relatedentityid ? `/site-manager/checkin/${n.relatedentityid}` : "/site-manager/checkin") as Href;
   }
+  if (type === "AttendanceSheet" && role === "Site Manager") {
+    // A flag on a visit: History in the Visits tab shows it with the PM's comment.
+    return "/site-manager/visits" as Href;
+  }
   if (type === "ReceiptScan") {
     // A finished receipt scan: the Purchaser's Turn In tab lists them; a Site Manager's receipts are on the Receipt tab.
     return (role === "Purchaser" ? "/turn-in" : "/(tabs)") as Href;

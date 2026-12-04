@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 
-import { API_URL, setAuthToken } from "@/constants/api";
+import { API_URL, authHeaders, setAuthToken } from "@/constants/api";
+import { getPushToken, setPushToken } from "@/lib/push-data";
 import { initDb, kvDelete, kvGet, kvSet } from "@/lib/sync/db";
 import { fetchWithRetry } from "@/lib/retry-fetch";
 import { createTokenRefresher } from "@/lib/sync/token-refresh";
@@ -204,5 +205,12 @@ export function setAvatarUrl(avatarUrl: string | null) {
 }
 
 export function logout() {
+  // Tell the server to stop pushing to this phone for this person. The request is built now, while the token is still
+  // set; if it fails (offline) the server drops the phone when Expo reports it dead or the next person signs in on it.
+  const pushToken = getPushToken();
+  if (pushToken && session) {
+    fetch(`${API_URL}/api/me/push-tokens/${encodeURIComponent(pushToken)}`, { method: "DELETE", headers: authHeaders() }).catch(() => {});
+  }
+  setPushToken(null);
   setSession(null);
 }

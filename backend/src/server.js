@@ -11,6 +11,7 @@ const { signResponseUrls, storedUrlsFromRequest } = require("./middleware/r2Urls
 const { query, withTransaction, pool } = require("./lib/db");
 const { sweepScheduleVariance } = require("./lib/milestoneProgress");
 const { runAccountArchive } = require("./lib/accountArchive");
+const { sendPendingPushes } = require("./lib/pushSender");
 
 const adminUsers = require("./routes/adminUsers");
 const adminVendors = require("./routes/adminVendors");
@@ -197,6 +198,22 @@ async function runInactiveArchive() {
 timers.push(setInterval(runInactiveArchive, 6 * 60 * 60 * 1000));
 timers.push(setTimeout(runInactiveArchive, 2 * 60 * 1000));
 
+// P1: push the notifications that notify() wrote, every 5 seconds, only when PUSH_ENABLED=true (lib/pushSender.js).
+let pushRunning = false;
+async function runPushSender() {
+    if (pushRunning) return;
+    pushRunning = true;
+    try {
+        const out = await sendPendingPushes();
+        if (out.sent || out.failed || out.removedTokens) console.log(`Push: ${out.sent} sent, ${out.failed} gave up, ${out.removedTokens} dead phones removed`);
+    } catch (e) {
+        console.error("Push sender failed:", e.message);
+    } finally {
+        pushRunning = false;
+    }
+}
+if (process.env.PUSH_ENABLED === "true") timers.push(setInterval(runPushSender, 5_000));
+
 const server = app.listen(PORT, "0.0.0.0", () => {
   console.log(`Backend listening on port ${PORT}`);
 });
@@ -208,7 +225,7 @@ const server = app.listen(PORT, "0.0.0.0", () => {
 const shutdown = createGracefulShutdown({
   server,
   stopTimers: () => timers.forEach(clearInterval),
-  isBusy: () => retryRunning || scanRunning || varianceSweepRunning,
+  isBusy: () => retryRunning || scanRunning || varianceSweepRunning || pushRunning,
   closeDb: () => pool.end(),
 });
 process.on("SIGTERM", () => shutdown("SIGTERM"));

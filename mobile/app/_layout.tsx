@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, View } from "react-native";
 import { Stack, router, useRootNavigationState } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -8,7 +8,8 @@ import { NetworkProvider } from "@/lib/sync/network-context";
 import { OfflineBanner, OfflineStripProvider } from "@/components/offline-banner";
 import { NotificationToast } from "@/components/notification-toast";
 import { LocaleProvider } from "@/lib/i18n-context";
-import { nextRouteAfterLogin, restoreSession } from "@/lib/auth";
+import { getSession, nextRouteAfterLogin, restoreSession, subscribeSession } from "@/lib/auth";
+import { usePushBridge } from "@/lib/push";
 import { refreshAvatarUrl } from "@/lib/api";
 import {
   PlusJakartaSans_400Regular,
@@ -46,6 +47,9 @@ export default function RootLayout() {
   // navigator and the router disagreeing about where we are, and the navigator
   // then rewrites its state on every render ("Maximum update depth exceeded").
   const screensDrawn = fontsLoaded || !!fontError;
+  // Push notifications (P1): register this phone for the signed-in person, open screens from taps.
+  const signedInId = useSyncExternalStore(subscribeSession, () => getSession()?.user.id ?? null);
+  usePushBridge(signedInId, navReady && screensDrawn);
   const sentHome = useRef(false);
   useEffect(() => {
     if (!screensDrawn || !navReady || !restored || sentHome.current) return;
