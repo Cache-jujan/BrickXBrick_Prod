@@ -141,6 +141,28 @@ router.get("/crew", requireRole("Site Manager"), wrap(async (req, res) => {
   });
 }));
 
+// "Add worker from another site": a Site Manager of the project searches everyone employed today by name, nickname or
+// code. Names and codes only; at most 20 rows; a search needs 2 or more characters.
+router.get("/crew/search", requireRole("Site Manager"), wrap(async (req, res) => {
+  const projectId = uuid(req.query.projectId, { field: "projectId", label: "Project" });
+  const q = text(req.query.q, { field: "q", label: "Search", max: 60, required: true });
+  const project = await query("SELECT siteManagerId FROM projects WHERE projectId = $1", [projectId]);
+  if (project.rowCount === 0) throw httpError(404, "Project not found");
+  if (project.rows[0].sitemanagerid !== req.user.id) throw httpError(403, "You can only search for the crew of a project you are the Site Manager of");
+  if (q.length < 2) return res.json({ results: [] });
+  const today = await todayManila();
+  const like = `%${q.replace(/[\%_]/g, (c) => `\${c}`)}%`;
+  const r = await query(
+    `SELECT w.workerId, w.workerCode, w.fullName, w.nickname
+       FROM workers w
+       JOIN employment_stints s ON s.workerId = w.workerId AND s.startDate <= $2::date AND (s.endDate IS NULL OR s.endDate >= $2::date)
+      WHERE (w.fullName ILIKE $1 OR w.nickname ILIKE $1 OR w.workerCode ILIKE $1)
+      GROUP BY w.workerId ORDER BY w.fullName LIMIT 20`,
+    [like, today]
+  );
+  res.json({ results: r.rows.map((x) => ({ workerId: x.workerid, workerCode: x.workercode, fullName: x.fullname, nickname: x.nickname, source: "other" })) });
+}));
+
 // Open projects for the Hire and Transfer pickers: id and name only (HR cannot read /api/projects, and no money is sent).
 router.get("/projects", canRead, wrap(async (_req, res) => {
   const r = await query(

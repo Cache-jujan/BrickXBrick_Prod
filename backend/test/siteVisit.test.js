@@ -230,6 +230,15 @@ run("the photo limit comes from the payroll setting", async () => {
   await db.query("DELETE FROM system_settings WHERE settingKey = 'attendance_photo_limit'");
 });
 
+run("GET /config gives the Site Manager the visit limits (photos and hours); nobody else", async () => {
+  const f = await fresh("cfg");
+  const res = await call("GET", "/config", null, f.as);
+  assert.equal(res.status, 200);
+  assert.deepEqual(Object.keys(res.body).sort(), ["otCapHours", "photoLimit", "regularHours"]);
+  assert.ok(res.body.photoLimit >= 1 && res.body.regularHours > 0);
+  assert.equal((await call("GET", "/config", null, { id: f.pm, role: "Project Manager" })).status, 403);
+});
+
 run("a photo key from another project is refused", async () => {
   const f = await fresh("pk");
   const other = await fresh("pk2");

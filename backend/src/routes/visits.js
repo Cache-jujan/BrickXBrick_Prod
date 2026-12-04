@@ -4,6 +4,7 @@
 //     POST  /photo            store ONE crew photo, return its key (attendance/<projectId>/<yyyy-mm-dd>/...)
 //     POST  /                 record a visit (the same rules as the offline sync, lib/siteVisit.js)
 //     GET   /mine             their own sheets, hours only
+//     GET   /config           { photoLimit, regularHours, otCapHours } so the phone can cache the visit limits
 //   Project Manager (own projects), General Manager, HR (read only)
 //     GET   /project/:projectId   the project's sheets with photos (?from=&to=)
 //   Project Manager of the project
@@ -20,6 +21,7 @@ const { inspectUpload } = require("../lib/fileSafety");
 const { isUUID } = require("../lib/uuid");
 const { CheckinError, manilaParts } = require("../lib/dailyCheckin");
 const siteVisit = require("../lib/siteVisit");
+const { getPayrollSettings } = require("../lib/payrollSettings");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -74,6 +76,19 @@ router.post("/", requireRole(SM), async (req, res, next) => {
   try {
     const { sheet, checkinId, replayed } = await siteVisit.submitVisit({ user: req.user, body: req.body });
     res.status(replayed ? 200 : 201).json({ ...sheet, checkinId, replayed });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/config", requireRole(SM), async (_req, res, next) => {
+  try {
+    const settings = await getPayrollSettings({ query });
+    res.json({
+      photoLimit: Number(settings.attendance_photo_limit),
+      regularHours: Number(settings.payroll_regular_hours),
+      otCapHours: Number(settings.payroll_ot_cap_hours),
+    });
   } catch (err) {
     next(err);
   }

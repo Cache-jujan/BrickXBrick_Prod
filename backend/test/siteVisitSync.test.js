@@ -130,4 +130,22 @@ run("crew list: assigned people plus recently recorded ones, names only, no rate
   assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/workforce/crew?projectId=${f.project}`)).status, 403);
 });
 
+run("crew search: a Site Manager of the project finds anyone employed by name, nickname or code; names only; 2 characters; wildcards are literal", async () => {
+  const url = (q, project = f.project) => `http://127.0.0.1:${server.address().port}/api/workforce/crew/search?projectId=${project}&q=${encodeURIComponent(q)}`;
+  me = { id: f.sm, role: "Site Manager" };
+  const res = await fetch(url("worker lo"));
+  const body = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(body));
+  assert.deepEqual(body.results.map((r) => r.fullName), ["Worker Loose"]);
+  assert.deepEqual(Object.keys(body.results[0]).sort(), ["fullName", "nickname", "source", "workerCode", "workerId"]);
+  assert.ok(!/rate|centavo|peso/i.test(JSON.stringify(body)));
+  assert.equal((await (await fetch(url("worker gone"))).json()).results.length, 0, "a separated person is not found");
+  assert.equal((await (await fetch(url("w"))).json()).results.length, 0, "one character is too short");
+  assert.equal((await (await fetch(url("%%"))).json()).results.length, 0, "% is not a wildcard");
+  me = { id: f.sm2, role: "Site Manager" };
+  assert.equal((await fetch(url("worker"))).status, 403);
+  me = { id: f.hr, role: "HR & Payroll Officer" };
+  assert.equal((await fetch(url("worker"))).status, 403);
+});
+
 run("teardown", async () => { server.close(); await db.query("ROLLBACK"); await db.end(); });

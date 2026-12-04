@@ -13,13 +13,14 @@ import { useLocale } from "@/lib/i18n-context";
 type Tab = {
   label: string;
   href: Href;
-  icon: "list.clipboard.fill" | "camera.fill" | "receipt" | "ticket.fill" | "paperplane.fill";
+  icon: "list.clipboard.fill" | "checkmark.seal.fill" | "camera.fill" | "receipt" | "ticket.fill" | "paperplane.fill";
   // Pathnames that should light this tab up.
   match: string[];
 };
 
 const SITE_MANAGER_TABS: Tab[] = [
   { label: "mobile.tasks_nav", href: "/site-manager" as Href, icon: "list.clipboard.fill", match: ["/site-manager"] },
+  { label: "sv.tab", href: "/site-manager/visits" as Href, icon: "checkmark.seal.fill", match: ["/site-manager/visits", "/site-manager/visit"] },
   { label: "mobile.requests", href: "/site-manager/my-requests" as Href, icon: "ticket.fill", match: ["/site-manager/my-requests"] },
   { label: "mobile.receipt_nav", href: "/(tabs)" as Href, icon: "camera.fill", match: ["/", "/index"] },
   { label: "hist.tab", href: "/history" as Href, icon: "receipt", match: ["/history"] },

@@ -152,9 +152,9 @@ export default function SiteManagerProjectScreen() {
         style={styles.footerPrimary}
       />
       <AppButton
-        label={t("sm.proj_checkin")}
+        label={t("sv.record_visit")}
         variant="secondary"
-        onPress={() => router.push({ pathname: "/site-manager/checkin", params: { projectId: project.projectid } } as Href)}
+        onPress={() => router.push("/site-manager/visits" as Href)}
         style={styles.footerSecondary}
       />
     </View>

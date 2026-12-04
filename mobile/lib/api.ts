@@ -236,6 +236,32 @@ export async function fetchCheckinsToday(): Promise<CheckinsToday> {
   return data;
 }
 
+// ---- Site visits (A4) ----
+export type CrewMember = { workerId: string; workerCode: string | null; fullName: string; nickname: string | null; source: "assigned" | "recent" };
+export type VisitConfig = { photoLimit: number; regularHours: number; otCapHours: number };
+export type VisitLineOut = {
+  workerId: string; workerCode: string | null; fullName: string; present: boolean; regularHours: number | null; otHours: number | null;
+  lateMinutes: number | null; notAssignedHere: boolean; noOtPhoto: boolean; status: "counted" | "needs_review"; reviewReason: string | null;
+};
+export type VisitSheet = {
+  sheetId: string; projectId: string; projectName: string; visit: "Morning" | "Midday" | "EndOfDay" | "OT"; workDate: string;
+  capturedAt: string; submittedAt: string; flags: string[]; review: { decision: string; comment: string | null; reviewedAt: string } | null; lines: VisitLineOut[];
+};
+
+async function getJson<T>(path: string, failure: string): Promise<T> {
+  const res = await apiFetch(`${API_URL}${path}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `${failure} (${res.status})`);
+  return data;
+}
+export const fetchCrew = (projectId: string) =>
+  getJson<{ crew: CrewMember[] }>(`/api/workforce/crew?projectId=${encodeURIComponent(projectId)}`, "Failed to load the crew");
+export const fetchCrewSearch = (projectId: string, q: string) =>
+  getJson<{ results: (Omit<CrewMember, "source"> & { source: "other" })[] }>(`/api/workforce/crew/search?projectId=${encodeURIComponent(projectId)}&q=${encodeURIComponent(q)}`, "Search failed");
+export const fetchVisitConfig = () => getJson<VisitConfig>("/api/visits/config", "Failed to load the visit settings");
+export const fetchVisitsMine = (from?: string, to?: string) =>
+  getJson<{ from: string; to: string; sheets: VisitSheet[] }>(`/api/visits/mine${from && to ? `?from=${from}&to=${to}` : ""}`, "Failed to load your visits");
+
 export async function fetchActiveProjects(): Promise<Project[]> {
   const res = await apiFetch(`${API_URL}/api/projects?status=Active`, {
     headers: authHeaders(),
