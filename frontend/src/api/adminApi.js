@@ -82,6 +82,7 @@ export const VALID_ROLES = [
   "Site Manager",
   "Purchaser",
   "System Administrator",
+  "HR & Payroll Officer",
 ];
 
 // GET /api/admin/users/overview: counts for the top of the admin page

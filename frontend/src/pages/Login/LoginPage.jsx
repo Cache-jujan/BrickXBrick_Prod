@@ -12,7 +12,7 @@ import { AuthShell } from "../../components/auth/AuthShell";
 import "./LoginPage.css";
 
 // Feature list mirrors what the backend actually supports today, RBAC
-// (F1), project/expense tracking (F2/F6), and the F12 blockchain audit
+// (F1), project/expense tracking (F2/F6), and the audit
 // trail. Do not add claims for features that aren't implemented.
 // FUNCTION F1: Login
 // STATUS: IMPLEMENTED

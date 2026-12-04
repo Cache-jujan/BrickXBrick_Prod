@@ -46,7 +46,7 @@ function filenameFrom(contentDisposition, fallback) {
 // POST /api/reports/pdf: General Manager only.
 // Only the filters are sent: the server recomputes every figure and draws the
 // charts itself.
-// Returns { blob, filename, reportId, anchorStatus: "Confirmed" | "Pending" }.
+// Returns { blob, filename, reportId }.
 // A fetch with the Bearer header is needed because a plain link can't send it.
 export async function downloadReportPdf({ projectIds, from, to }) {
   try {
@@ -57,21 +57,12 @@ export async function downloadReportPdf({ projectIds, from, to }) {
     );
     return {
       blob: response.data,
-      filename: filenameFrom(response.headers["content-disposition"], `brickxbrick-report-${from}-to-${to}.pdf`),
+      filename: filenameFrom(response.headers["content-disposition"], `jjcr-report-${from}-to-${to}.pdf`),
       reportId: response.headers["x-report-id"],
-      anchorStatus: response.headers["x-report-anchor-status"],
     };
   } catch (error) {
     throw await unwrapBlobError(error);
   }
-}
-
-// POST /api/reports/:id/anchor, retry securing a Pending report on the
-// blockchain. Resolves with { anchorStatus: "Confirmed" | "Pending", txHash?, warning? }
-// (200 when Confirmed, 202 while the network is still unavailable).
-export async function anchorReport(reportId) {
-  const { data } = await apiClient.post(`/api/reports/${reportId}/anchor`);
-  return data;
 }
 
 // Hand the downloaded PDF to the browser as a file.

@@ -221,12 +221,6 @@ export default function SiteManagerHomeScreen() {
     return byName;
   }, [activeTasks]);
 
-  // Check in goes straight to a project when it is clear which one: the project picked in the
-  // strip, or the only project. With several and none picked, the check-in screen asks once.
-  const checkinProjectId =
-    (projectFilter ? projectInfo.get(projectFilter)?.projectId : undefined) ??
-    (projectInfo.size === 1 ? [...projectInfo.values()][0].projectId : undefined);
-
   const projects = useMemo(() => {
     const byName = new Map<string, ProjectSummary>();
     activeTasks.forEach((task) => {
@@ -331,10 +325,10 @@ export default function SiteManagerHomeScreen() {
             style={styles.actionPrimary}
           />
           <AppButton
-            label={t("sm.proj_checkin")}
+            label={t("sv.record_visit")}
             variant="secondary"
-            onPress={() => router.push(checkinProjectId ? ({ pathname: "/site-manager/checkin", params: { projectId: checkinProjectId } } as Href) : ("/site-manager/checkin" as Href))}
-            accessibilityLabel="Daily progress check-in"
+            onPress={() => router.push("/site-manager/visits" as Href)}
+            accessibilityLabel={t("sv.record_visit")}
             style={styles.actionSecondary}
           />
         </View>

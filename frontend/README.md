@@ -1,6 +1,6 @@
-# Brick x Brick — Web Frontend (React)
+# JJC-R — Web Frontend (React)
 
-React web dashboard for the Brick x Brick construction management system,
+React web dashboard for the JJC-R construction management system,
 covering the modules currently live on the backend:
 
 - **F1 — Accounts & RBAC**: login, session handling, System Administrator

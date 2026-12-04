@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getAllAudit } from "../../api/auditApi";
-import { listProjects } from "../../api/projectsApi";
+import { getAllAudit, listAuditProjects } from "../../api/auditApi";
 import { AuditTrail } from "../../components/audit/AuditTrail";
 import { Field } from "../../components/ui/Field";
 import { useLocale } from "../../i18n/LocaleProvider";
 import "./ActivityLogPage.css";
 
-// C6: General Manager. Who changed what, across every project. Read only: the trail cannot be edited or deleted.
-const TYPES = ["", "Bom,BomItem,BomSection", "Contract,Payment", "Expense", "Task", "User", "Project"];
+// C6: General Manager and HR & Payroll Officer. Who changed what, across every project. Read only: the trail cannot be edited or deleted.
+const TYPES = ["", "Bom,BomItem,BomSection", "Contract,Payment", "Expense", "Task", "User", "Project", "Setting", "Worker", "AttendanceSheet"];
 const TYPE_LABEL = {
   "": "audit.type_all",
   "Bom,BomItem,BomSection": "audit.type_bom",
@@ -16,6 +15,9 @@ const TYPE_LABEL = {
   Task: "audit.type_task",
   User: "audit.type_user",
   Project: "audit.type_project",
+  Setting: "audit.type_setting",
+  Worker: "audit.type_worker",
+  AttendanceSheet: "audit.type_attendance",
 };
 
 export function ActivityLogPage() {
@@ -27,7 +29,7 @@ export function ActivityLogPage() {
   const [to, setTo] = useState("");
 
   useEffect(() => {
-    listProjects().then((list) => setProjects(Array.isArray(list) ? list : list?.projects || [])).catch(() => setProjects([]));
+    listAuditProjects().then((list) => setProjects(Array.isArray(list) ? list : [])).catch(() => setProjects([]));
   }, []);
 
   const filters = useMemo(() => {

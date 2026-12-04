@@ -1,11 +1,18 @@
 import { router } from "expo-router";
 
-import { API_URL, setAuthToken } from "@/constants/api";
+import { API_URL, authHeaders, setAuthToken } from "@/constants/api";
+import { getPushToken, setPushToken } from "@/lib/push-data";
 import { initDb, kvDelete, kvGet, kvSet } from "@/lib/sync/db";
 import { fetchWithRetry } from "@/lib/retry-fetch";
 import { createTokenRefresher } from "@/lib/sync/token-refresh";
+import { homeRouteForRole, isPhoneRole } from "@/lib/role-routes";
 
-export type MobileRole = "Purchaser" | "Site Manager";
+export type MobileRole =
+  | "Purchaser"
+  | "Site Manager"
+  | "General Manager"
+  | "Project Manager"
+  | "HR & Payroll Officer";
 
 export type MobileUser = {
   id: string;
@@ -148,8 +155,8 @@ export async function login(identifier: string, password: string): Promise<Mobil
     throw new Error(data.error || "Unable to sign in. Check your email or username and your password.");
   }
 
-  if (data.user?.role !== "Purchaser" && data.user?.role !== "Site Manager") {
-    throw new Error("This mobile app is currently available to Purchasers and Site Managers only.");
+  if (!isPhoneRole(data.user?.role)) {
+    throw new Error("This mobile app is not available for your role. Use the web app instead.");
   }
 
   const nextSession: MobileSession = {
@@ -166,7 +173,7 @@ export async function login(identifier: string, password: string): Promise<Mobil
 
 // Where each role lands after sign-in.
 export function homeRouteFor(role: MobileRole) {
-  return role === "Site Manager" ? "/site-manager" : "/(tabs)";
+  return homeRouteForRole(role);
 }
 
 // Where to go right after sign-in: the terms screen first if needed.
@@ -198,5 +205,12 @@ export function setAvatarUrl(avatarUrl: string | null) {
 }
 
 export function logout() {
+  // Tell the server to stop pushing to this phone for this person. The request is built now, while the token is still
+  // set; if it fails (offline) the server drops the phone when Expo reports it dead or the next person signs in on it.
+  const pushToken = getPushToken();
+  if (pushToken && session) {
+    fetch(`${API_URL}/api/me/push-tokens/${encodeURIComponent(pushToken)}`, { method: "DELETE", headers: authHeaders() }).catch(() => {});
+  }
+  setPushToken(null);
   setSession(null);
 }

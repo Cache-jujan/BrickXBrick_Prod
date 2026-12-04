@@ -17,11 +17,16 @@ const settingsRows = new Map([
   ["sm_max_open_projects", "3"],
 ]);
 let me = { id: "gm-1", role: "General Manager" };
+const auditRows = []; // params of every audit_events insert
 
 async function fakeQuery(sql, params = []) {
   const text = String(sql).replace(/\s+/g, " ").trim().toLowerCase();
   if (text.startsWith("select settingkey as")) {
     return { rowCount: settingsRows.size, rows: [...settingsRows].map(([key, value]) => ({ key, value })) };
+  }
+  if (text.startsWith("insert into audit_events")) {
+    auditRows.push(params);
+    return { rowCount: 1, rows: [{ eventid: "e1" }] };
   }
   if (text.startsWith("insert into system_settings")) {
     settingsRows.set(params[0], params[1]);
@@ -98,6 +103,22 @@ test("GM raises the PM limit 1 -> 2, then lowers it back", async () => {
   assert.deepEqual(res.body, { pm: 2, sm: 3 });
   res = await call("PATCH", "/api/projects/settings/limits", { pm: 1, sm: 4 });
   assert.deepEqual(res.body, { pm: 1, sm: 4 });
+});
+
+test("changing the limits writes one audit row per changed key, with the old and new value", async () => {
+  me = { id: "gm-1", role: "General Manager" };
+  auditRows.length = 0;
+  const res = await call("PATCH", "/api/projects/settings/limits", { pm: 2, sm: 4 }); // sm stays 4 -> no row
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(auditRows.length, 1);
+  // params: actorId, actorRole, action, entityType, entityId, projectId, field, oldValue, newValue
+  const [, role, action, entityType, entityId, projectId, field, oldValue, newValue] = auditRows[0];
+  assert.deepEqual([role, action, entityType, entityId, projectId, field, oldValue, newValue],
+    ["General Manager", "setting_changed", "Setting", null, null, "pm_max_open_projects", "1", "2"]);
+  await call("PATCH", "/api/projects/settings/limits", { pm: 1 }); // put it back for the other tests
+  auditRows.length = 0;
+  await call("PATCH", "/api/projects/settings/limits", { pm: 1 }); // same value again
+  assert.equal(auditRows.length, 0, "saving the same value writes nothing");
 });
 
 test("a raised limit makes a PM with one open project selectable again", async () => {

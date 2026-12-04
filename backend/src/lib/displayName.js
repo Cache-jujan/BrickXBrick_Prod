@@ -4,7 +4,8 @@
 const USERNAME_RE = /^[A-Za-z0-9_]{3,30}$/;
 
 function roleSlug(role) {
-  return String(role || "").trim().toLowerCase().replace(/\s+/g, "-");
+  // "HR & Payroll Officer" -> "hr-payroll-officer": any run of non-alphanumerics becomes one dash.
+  return String(role || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
 // "jala" + "Site Manager" -> "jala.site-manager"

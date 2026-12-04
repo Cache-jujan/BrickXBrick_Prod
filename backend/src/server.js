@@ -11,6 +11,8 @@ const { signResponseUrls, storedUrlsFromRequest } = require("./middleware/r2Urls
 const { query, withTransaction, pool } = require("./lib/db");
 const { sweepScheduleVariance } = require("./lib/milestoneProgress");
 const { runAccountArchive } = require("./lib/accountArchive");
+const { sweepOverdueDisputes } = require("./lib/disputeSweep");
+const { sendPendingPushes } = require("./lib/pushSender");
 
 const adminUsers = require("./routes/adminUsers");
 const adminVendors = require("./routes/adminVendors");
@@ -23,6 +25,7 @@ const milestoneRoutes = require("./routes/milestones");
 const projectRoutes = require("./routes/projects");
 const projectTemplateRoutes = require("./routes/projectTemplates");
 const checkinRoutes = require("./routes/checkins");
+const visitRoutes = require("./routes/visits");
 const bomRoutes = require("./routes/bom");
 const auditRoutes = require("./routes/audit");
 const contractRoutes = require("./routes/contract");
@@ -31,11 +34,11 @@ const receiptRoutes = require("./routes/receipts");
 const syncRoutes = require("./routes/sync");
 const taskRoutes = require("./routes/tasks");
 const ticketRoutes = require("./routes/tickets");
-const blockchainRoutes = require("./routes/blockchain");
 const reportRoutes = require("./routes/reports");
-const { canonicalizeExpenseV2, submitHashWithTimeout } = require("./lib/blockchainService");
-const { flagOverduePending } = require("./lib/blockchainOverdue");
-const { runIntegrityScan } = require("./lib/integrityCheck");
+const workforceRoutes = require("./routes/workforce");
+const workforceImportRoutes = require("./routes/workforceImport");
+const payrollSettingsRoutes = require("./routes/payrollSettings");
+const payRunsRoutes = require("./routes/payRuns");
 const notificationRoutes = require("./routes/notifications");
 const allocationRoutes = require("./routes/allocations");
 const purchaseOrderRoutes = require("./routes/purchaseOrders");
@@ -99,6 +102,7 @@ app.use("/api/projects/:projectId/contract", contractRoutes); // F2 contract + c
 app.use("/api/projects", projectRoutes);          // F2 projects
 app.use("/api/project-templates", projectTemplateRoutes); // F2 start screen: templates / copy a past project
 app.use("/api/checkins", checkinRoutes);          // daily progress check-ins
+app.use("/api/visits", visitRoutes);              // A2 site visits: check-in + crew sheet
 app.use("/api/milestones", milestoneRoutes);      // F3 milestones
 app.use("/api/tasks", taskRoutes);                // F3 tasks
 app.use("/api/tickets", ticketRoutes);            // F4 tickets
@@ -108,8 +112,15 @@ app.use("/api/budget-adjustments", budgetAdjustmentRoutes); // Purchaser asks th
 app.use("/api/purchase-orders", purchaseOrderRoutes); // Purchaser PO number (the PDF is built on the phone)
 app.use("/api/receipts", receiptRoutes);          // F6 OCR receipt scanning
 app.use("/api/sync", syncRoutes);                 // F10 offline sync
-app.use("/api/blockchain", blockchainRoutes);     // F12 audit trail
 app.use("/api/reports", reportRoutes);            // F11 financial analytics
+app.use("/api/labor-cost", require("./routes/laborCost")); // X1 labor cost from released payroll (GM, PM own projects)
+app.use("/api/payroll-settings", payrollSettingsRoutes); // W4 payroll limits, editable
+app.use("/api/pay-runs", payRunsRoutes);
+app.use("/api/disputes", require("./routes/disputes")); // D1 disputes: file, verify, decide, escalate
+app.use("/api/office-attendance", require("./routes/officeAttendance")); // O1 office and OJT attendance: standard CSV, manual punches
+app.use("/api/cash-advances", require("./routes/cashAdvances")); // CA2 requests, approval, release, balances          // R2 pay runs: build, approve, release, lock
+app.use("/api/workforce/import", workforceImportRoutes); // W5 one-time masterfile import (before the general workforce router)
+app.use("/api/workforce", workforceRoutes);      // W2 workers: hire, transfer, separate, rates
 
 app.use("/api/notifications", notificationRoutes); // notifications
 app.use("/api/audit", auditRoutes.allRouter);   // C6 Activity Log (General Manager)
@@ -154,88 +165,11 @@ const PORT = process.env.PORT || 3000;
 // The background timers below are kept here so a SIGTERM can stop them (see the end of this file).
 const timers = [];
 
-// F12: automatically retry approved expenses that are not on the chain yet, every 60s.
-let retryRunning = false;
-async function retryPendingBlockchainWrites() {
-    if (retryRunning) return;
-    retryRunning = true;
-    try {
-        // Only approved expenses that have NEVER been secured. An expense that
-        // already has a chain record is never re-secured: otherwise setting its
-        // status to 'Pending' would write a fresh hash of changed data.
-        // 'None' is included because an approval that was cut off before its chain
-        // write (crash, redeploy) used to stay at 'None' and was never picked up.
-        // The 2 minute wait keeps this away from an approval request that is still
-        // sending its own hash (that call times out after 30 seconds).
-        const pending = await query(
-            `SELECT * FROM Expenses e
-              WHERE e.status = 'Approved' AND e.blockchainStatus IN ('None', 'Pending')
-                AND NOT EXISTS (SELECT 1 FROM BlockchainLogs bl
-                                 WHERE bl.expenseID = e.expenseID AND bl.eventType = 'ExpenseApproved')
-                AND (e.approvedAt IS NULL OR e.approvedAt < NOW() - INTERVAL '2 minutes')
-              ORDER BY e.approvedAt NULLS FIRST
-              LIMIT 20`
-        );
-        for (const expense of pending.rows) {
-            try {
-                // Mark it as waiting so the 72-hour rule and the GM pending count include it.
-                if (expense.blockchainstatus === "None") {
-                    await query(
-                        "UPDATE Expenses SET blockchainStatus = 'Pending' WHERE expenseID = $1 AND blockchainStatus = 'None'",
-                        [expense.expenseid]
-                    );
-                }
-                const hash = canonicalizeExpenseV2(expense);
-                const { txHash, blockNumber, validatorNodeCount } = await submitHashWithTimeout(hash);
-                await query(
-                    `INSERT INTO BlockchainLogs (expenseID, actorID, txHash, blockNumber, eventType, validatorNodeCount, consensusType)
-                     VALUES ($1, $2, $3, $4, 'ExpenseApproved', $5, 'Clique')`,
-                    [expense.expenseid, expense.approvedby || expense.submittedby, txHash, blockNumber, validatorNodeCount]
-                );
-                await query("UPDATE Expenses SET blockchainStatus = 'Confirmed' WHERE expenseID = $1", [expense.expenseid]);
-                console.log(`Retry succeeded for expense ${expense.expenseid}`);
-            } catch (e) {
-                console.log(`Retry still failing for ${expense.expenseid}: ${e.message}`);
-            }
-        }
-        // 72-hour rule: tell the GMs / System Administrators about anything still waiting.
-        await flagOverduePending();
-    } catch (e) {
-        console.error("Retry pass failed:", e.message);
-    } finally {
-        retryRunning = false;
-    }
-}
-timers.push(setInterval(retryPendingBlockchainWrites, 60_000));
-
-// F12: proactively re-check secured expenses against the hash written to
-// the chain at approval, instead of waiting for a GM to click "Verify".
-// Covers EVERY expense with a chain record, whatever its blockchainStatus
-// says, least recently checked first (lib/integrityCheck.js). Mismatches
-// raise an alert (re-created if someone deleted it) and notify every active
-// System Administrator and General Manager.
-let scanRunning = false;
-async function scanForTampering() {
-    if (scanRunning) return;
-    scanRunning = true;
-    try {
-        const counts = await runIntegrityScan();
-        if (counts.mismatch || counts.unreachable) {
-            console.log(`Integrity scan: ${JSON.stringify(counts)}`);
-        }
-    } catch (e) {
-        console.error("Tamper scan pass failed:", e.message);
-    } finally {
-        scanRunning = false;
-    }
-}
-timers.push(setInterval(scanForTampering, 180_000)); // every 3 minutes
-
 // F3/F5: schedule variance is otherwise only recomputed on task-create or
 // PM Acknowledge, so a milestone/task that goes stale with no activity
 // never flips to At Risk/Overdue (D-01) and an overdue task under an
 // on-track milestone never alerts (D-08). Sweep on a timer, same pattern
-// as the tamper scan above.
+// as the other background sweeps.
 let varianceSweepRunning = false;
 async function runScheduleVarianceSweep() {
     if (varianceSweepRunning) return;
@@ -249,6 +183,23 @@ async function runScheduleVarianceSweep() {
     }
 }
 timers.push(setInterval(runScheduleVarianceSweep, 120_000)); // every 2 minutes
+
+// D3: a dispute that waits too long in one state (setting dispute_age_days) gets one overdue event and one alert.
+// Every 15 minutes; the pass takes a database lock, so two servers never alert twice (lib/disputeSweep.js).
+let disputeSweepRunning = false;
+async function runDisputeSweep() {
+    if (disputeSweepRunning) return;
+    disputeSweepRunning = true;
+    try {
+        const out = await withTransaction((client) => sweepOverdueDisputes(client));
+        if (out.alerted.length) console.log(`Dispute sweep: ${out.alerted.length} overdue`);
+    } catch (e) {
+        console.error("Dispute sweep failed:", e.message);
+    } finally {
+        disputeSweepRunning = false;
+    }
+}
+timers.push(setInterval(runDisputeSweep, 15 * 60 * 1000));
 
 // C7: archive accounts nobody has used for a long time (lib/accountArchive.js). Every 6 hours, plus
 // once shortly after start-up because a server that is stopped overnight may never reach a 6-hour tick.
@@ -271,6 +222,22 @@ async function runInactiveArchive() {
 timers.push(setInterval(runInactiveArchive, 6 * 60 * 60 * 1000));
 timers.push(setTimeout(runInactiveArchive, 2 * 60 * 1000));
 
+// P1: push the notifications that notify() wrote, every 5 seconds, only when PUSH_ENABLED=true (lib/pushSender.js).
+let pushRunning = false;
+async function runPushSender() {
+    if (pushRunning) return;
+    pushRunning = true;
+    try {
+        const out = await sendPendingPushes();
+        if (out.sent || out.failed || out.removedTokens) console.log(`Push: ${out.sent} sent, ${out.failed} gave up, ${out.removedTokens} dead phones removed`);
+    } catch (e) {
+        console.error("Push sender failed:", e.message);
+    } finally {
+        pushRunning = false;
+    }
+}
+if (process.env.PUSH_ENABLED === "true") timers.push(setInterval(runPushSender, 5_000));
+
 const server = app.listen(PORT, "0.0.0.0", () => {
   console.log(`Backend listening on port ${PORT}`);
 });
@@ -282,7 +249,7 @@ const server = app.listen(PORT, "0.0.0.0", () => {
 const shutdown = createGracefulShutdown({
   server,
   stopTimers: () => timers.forEach(clearInterval),
-  isBusy: () => retryRunning || scanRunning || varianceSweepRunning,
+  isBusy: () => retryRunning || scanRunning || varianceSweepRunning || pushRunning,
   closeDb: () => pool.end(),
 });
 process.on("SIGTERM", () => shutdown("SIGTERM"));

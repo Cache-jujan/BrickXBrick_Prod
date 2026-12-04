@@ -314,4 +314,26 @@ async function inspectUpload(buffer, declared, allowed) {
   return { buffer: clean, mimetype: real, ext: EXT[real] };
 }
 
-module.exports = { inspectUpload, inspectPdf, sniffType, sanitizeJpeg, sanitizePng, sanitizeWebp, MAX_PDF_PAGES };
+const TEXT_TYPES = ["text/csv", "text/plain", "application/vnd.ms-excel", "application/csv", "application/octet-stream", ""];
+
+/**
+ * A plain-text upload (a .csv). The bytes must really be UTF-8 text: no picture, PDF or Office file renamed to .csv, no NUL bytes,
+ * no invalid UTF-8. Resolves { text } (a leading byte order mark removed). Throws a 400 with a message the user can act on.
+ */
+function inspectTextUpload(buffer, declared, { maxBytes = 2 * 1024 * 1024 } = {}) {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw refuse("That file is empty.");
+  if (buffer.length > maxBytes) throw refuse(`That file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB.`);
+  if (!TEXT_TYPES.includes(String(declared || "").toLowerCase())) throw refuse("Upload a .csv text file.");
+  if (sniffType(buffer) || buffer.subarray(0, 4).toString("latin1") === "PK\u0003\u0004" || buffer.includes(0)) {
+    throw refuse("That file is not a plain .csv text file.");
+  }
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  } catch {
+    throw refuse("That file is not UTF-8 text. Save it as CSV (UTF-8) and upload it again.");
+  }
+  return { text: text.replace(/^﻿/, "") };
+}
+
+module.exports = { inspectUpload, inspectTextUpload, inspectPdf, sniffType, sanitizeJpeg, sanitizePng, sanitizeWebp, MAX_PDF_PAGES };

@@ -5,13 +5,13 @@
 // Static bundle identifier and deep-link scheme.
 // NOTE: scheme must match the redirect URI configured in your OAuth
 // provider (Supabase) — update that dashboard setting to
-// "brickxbrick://oauth/callback" if it isn't already.
-const bundleId = "com.fourloop.brickxbrick";
-const scheme = "brickxbrick";
+// "jjcr://oauth/callback" if it isn't already.
+const bundleId = "com.jjcr.hr";
+const scheme = "jjcr";
 
 const env = {
-  appName: "BrickXBrick",
-  appSlug: "brickxbrick",
+  appName: "JJC-R",
+  appSlug: "jjcr",
   scheme,
   iosBundleId: bundleId,
   androidPackage: bundleId,
@@ -52,6 +52,8 @@ const config = {
     // so it works with this mode and with edge-to-edge.
     softwareKeyboardLayoutMode: "resize",
     package: env.androidPackage,
+    // Firebase (FCM) credentials for push: the file is provided by EAS or the environment, never committed.
+    ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
     permissions: ["POST_NOTIFICATIONS"],
     intentFilters: [
       {
@@ -121,6 +123,11 @@ const config = {
       },
     ],
     [
+      // Push notifications (P1). Only a build with Firebase set up delivers them; Expo Go does not.
+      "expo-notifications",
+      { color: "#BF4307", defaultChannel: "default" },
+    ],
+    [
       // The in-app camera for "Scan several" (app/expense/batch-capture.tsx). Photos only: no microphone.
       "expo-camera",
       {
@@ -135,7 +142,7 @@ const config = {
   },
   extra: {
     eas: {
-      projectId: "9d3496e7-7d9a-43f5-bad0-7f2bd270f199",
+      projectId: process.env.EAS_PROJECT_ID,
     },
   },
 };

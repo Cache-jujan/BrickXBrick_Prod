@@ -7,7 +7,6 @@ import {
   XCircleGlyph,
   ClockAlertGlyph,
   ReceiptXGlyph,
-  ShieldAlertGlyph,
   ClipboardGlyph,
   RocketGlyph,
   RefreshGlyph,
@@ -24,10 +23,16 @@ export const NOTIFICATION_META = {
   ScheduleVarianceAlert: { Icon: ClockAlertGlyph, bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.schedule_variance" },
   ExpenseRejected:     { Icon: ReceiptXGlyph,    bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.expense_rejected" },
   ExpenseApproved:     { Icon: CheckCircleGlyph, bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.expense_approved" },
-  BlockchainOverdue:   { Icon: ClockAlertGlyph, bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.blockchain_overdue" },
-  TamperAlert:         { Icon: ShieldAlertGlyph, bg: "#FDE8E8", fg: "#9F1239", fallbackKey: "notif.fallback.tamper_alert" },
   TaskAssigned:        { Icon: ClipboardGlyph,   bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.task_assigned" },
   TaskSubmitted:       { Icon: ClipboardGlyph,   bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.task_submitted" },
+  WorkerTransferred:   { Icon: ClipboardGlyph,   bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.worker_transferred" },
+  WorkerSeparated:     { Icon: ClipboardGlyph,   bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.worker_separated" },
+  AttendanceNeedsReview: { Icon: ClipboardGlyph, bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.attendance_needs_review" },
+  AttendanceFlagged:   { Icon: ClipboardGlyph,   bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.attendance_flagged" },
+  PayRunSubmitted:     { Icon: ClipboardGlyph,   bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.pay_run_submitted" },
+  PayRunApproved:      { Icon: CheckCircleGlyph, bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.pay_run_approved" },
+  PayRunReturned:      { Icon: XCircleGlyph,     bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.pay_run_returned" },
+  PayRunReleased:      { Icon: CheckCircleGlyph, bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.pay_run_released" },
   ExpenseResubmitted:  { Icon: RefreshGlyph,     bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.expense_resubmitted" },
   TaskAcknowledged:    { Icon: CheckCircleGlyph, bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.task_acknowledged" },
   TaskFlagged:         { Icon: XCircleGlyph,     bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.task_flagged" },
@@ -53,9 +58,9 @@ export const NOTIFICATION_META = {
 const LOCALIZED_TYPES = new Set(["ReceiptScanReady", "ReceiptScanFailed"]);
 
 /** The text to show for a notification: the app's own wording for scan types, else the stored message. */
-export function notificationText(n, t, humanize) {
+export function notificationText(n, t) {
   if (LOCALIZED_TYPES.has(n.type)) return t(metaFor(n.type).fallbackKey);
-  return humanize(n.message, t) || t(metaFor(n.type).fallbackKey);
+  return n.message || t(metaFor(n.type).fallbackKey);
 }
 
 const DEFAULT_META = { Icon: ClipboardGlyph, bg: "#F1F5F9", fg: "#64748B", fallbackKey: "notif.fallback.default" };
@@ -119,10 +124,21 @@ export function routeForNotification(n, role) {
   if (type === "Checkin") {
     return n.checkin_projectid ? `/projects/${n.checkin_projectid}/checkins?focus=${n.relatedentityid}` : null;
   }
-  // These two are filed under the expense they are about, so check the type first. Only the
-  // General Manager and System Administrator can open the alerts page; others land on the expense.
-  if (n.type === "TamperAlert" || n.type === "BlockchainOverdue") {
-    if (role === "General Manager" || role === "System Administrator") return "/blockchain/alerts";
+  // A cash advance request opens the cash advances page (a Site Manager has no web access to it).
+  if (type === "CashAdvance") {
+    return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? "/payroll/cash-advances" : null;
+  }
+  // A pay run opens its page (a Site Manager has no web access to pay).
+  if (type === "PayRun") {
+    return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? `/payroll/runs/${n.relatedentityid}` : null;
+  }
+  // A dispute opens the disputes page (a Site Manager has no web access).
+  if (type === "Dispute") {
+    return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? "/payroll/disputes" : null;
+  }
+  // A visit that needs checking (HR) lands on the attendance grid, filtered to what is flagged.
+  if (type === "AttendanceSheet") {
+    return role === "HR & Payroll Officer" || role === "General Manager" || role === "Project Manager" ? "/attendance?flagged=1" : null;
   }
   // A finished receipt scan: the Submit expense page opens it ready to review.
   if (type === "ReceiptScan") {

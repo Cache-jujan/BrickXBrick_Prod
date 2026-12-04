@@ -28,6 +28,37 @@ function receiveAvatar(req, res, next) {
   });
 }
 
+// POST /api/me/push-tokens: remember this phone for push notifications (P1). Any signed-in role.
+// Body: { token: "ExponentPushToken[...]", platform?: "android" | "ios" }
+// A token that belongs to someone else (the same phone, a different person signed in) moves to the caller.
+// 204 saved   400 not an Expo push token
+const PUSH_TOKEN_RE = /^(Exponent|Expo)PushToken\[[^\]]+\]$/;
+router.post("/push-tokens", async (req, res, next) => {
+  const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  const platform = req.body?.platform === "ios" ? "ios" : "android";
+  if (token.length > 200 || !PUSH_TOKEN_RE.test(token)) return res.status(400).json({ error: "That is not a valid push token." });
+  try {
+    await query(
+      `INSERT INTO device_push_tokens (userId, expoPushToken, platform) VALUES ($1, $2, $3)
+       ON CONFLICT (expoPushToken) DO UPDATE SET userId = EXCLUDED.userId, platform = EXCLUDED.platform, lastSeenAt = NOW()`,
+      [req.user.id, token, platform]
+    );
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/me/push-tokens/:token: forget this phone on logout. Only your own token can be removed. 204 either way.
+router.delete("/push-tokens/:token", async (req, res, next) => {
+  try {
+    await query("DELETE FROM device_push_tokens WHERE expoPushToken = $1 AND userId = $2", [req.params.token, req.user.id]);
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
 // PATCH /api/me/profile: set your username. Everyone else then sees you as
 // "username.role" (stored in Users.name, see lib/displayName.js).
 // Body: { username }

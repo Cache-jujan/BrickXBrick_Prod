@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { listTamperAlerts } from "../../api/blockchainApi";
 import {
   GridIcon, FolderIcon, UsersIcon, ChevronIcon, InboxIcon, WalletIcon, ReceiptPlusIcon,
-  BarChartIcon, HistoryIcon, ShieldAlertIcon, TicketIcon, PlusSquareIcon, ClipboardCheckIcon, GearIcon,
+  BarChartIcon, HistoryIcon, TicketIcon, PlusSquareIcon, ClipboardCheckIcon, GearIcon,
 } from "./icons";
 import { useLocale } from "../../i18n/LocaleProvider";
 import { Avatar } from "../ui/Avatar";
@@ -13,9 +12,6 @@ import "./Sidebar.css";
 
 // Split receipt is the exception, so it is not in the sidebar: it is a link on the Submit expense page.
 
-// alerts: "live" reads the badge count from GET /api/blockchain/alerts (real
-// backend data: see FRONTEND_IMPLEMENTATION_TRACKER.md). Omit the key
-// entirely for nav items that don't need a badge.
 const NAV_BY_ROLE = {
   "General Manager": [
     { to: "/dashboard/gm", label: "nav.dashboard", icon: GridIcon },
@@ -24,14 +20,27 @@ const NAV_BY_ROLE = {
     { to: "/expenses", label: "nav.expenses", icon: WalletIcon, end: true },
     { to: "/expenses/new", label: "nav.submit_expense", icon: ReceiptPlusIcon, end: true },
     { to: "/reports", label: "nav.reports", icon: BarChartIcon },
+    { to: "/payroll/labor-cost", label: "nav.labor_cost", icon: BarChartIcon },
     { to: "/audit", label: "nav.activity_log", icon: HistoryIcon },
-    { to: "/blockchain/alerts", label: "nav.tamper_alerts", icon: ShieldAlertIcon, alerts: "live" },
+    { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon, end: true },
+    { to: "/attendance", label: "nav.attendance", icon: ClipboardCheckIcon },
+    { to: "/payroll/runs", label: "nav.pay_runs", icon: WalletIcon },
+    { to: "/payroll/cash-advances", label: "nav.cash_advances", icon: WalletIcon },
+    { to: "/payroll/disputes", label: "nav.disputes", icon: InboxIcon },
+    { to: "/payroll/office-attendance", label: "nav.office_attendance", icon: ClipboardCheckIcon },
+    { to: "/hr/workers", label: "nav.workforce", icon: UsersIcon },
+    { to: "/hr/payroll-settings", label: "nav.payroll_settings", icon: GearIcon },
   ],
   "Project Manager": [
     { to: "/dashboard/pm", label: "nav.dashboard", icon: GridIcon },
     { to: "/tickets/queue", label: "nav.tickets", icon: TicketIcon },
     { to: "/tasks/progress-review", label: "nav.progress_review", icon: ClipboardCheckIcon },
     { to: "/projects", label: "nav.projects", icon: FolderIcon },
+    { to: "/attendance", label: "nav.attendance", icon: ClipboardCheckIcon },
+    { to: "/payroll/runs", label: "nav.pay_runs", icon: WalletIcon },
+    { to: "/payroll/cash-advances", label: "nav.cash_advances", icon: WalletIcon },
+    { to: "/payroll/disputes", label: "nav.disputes", icon: InboxIcon },
+    { to: "/payroll/labor-cost", label: "nav.labor_cost", icon: BarChartIcon },
     { to: "/requests", label: "nav.open_requests", icon: InboxIcon },
     { to: "/expenses", label: "nav.expenses", icon: WalletIcon, end: true },
     { to: "/expenses/new", label: "nav.submit_expense", icon: ReceiptPlusIcon, end: true },
@@ -53,11 +62,22 @@ const NAV_BY_ROLE = {
   },
 ],
 
+  "HR & Payroll Officer": [
+    { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon, end: true },
+    { to: "/attendance", label: "nav.attendance", icon: ClipboardCheckIcon },
+    { to: "/payroll/runs", label: "nav.pay_runs", icon: WalletIcon },
+    { to: "/payroll/cash-advances", label: "nav.cash_advances", icon: WalletIcon },
+    { to: "/payroll/disputes", label: "nav.disputes", icon: InboxIcon },
+    { to: "/payroll/office-attendance", label: "nav.office_attendance", icon: ClipboardCheckIcon },
+    { to: "/hr/workers", label: "nav.workforce", icon: UsersIcon },
+    { to: "/hr/payroll-settings", label: "nav.payroll_settings", icon: GearIcon },
+    { to: "/audit", label: "nav.activity_log", icon: HistoryIcon },
+  ],
+
   "System Administrator": [
     { to: "/dashboard/admin", label: "nav.dashboard", icon: GridIcon },
     { to: "/admin/users", label: "nav.user_accounts", icon: UsersIcon },
     { to: "/admin/vendors", label: "nav.vendor_list", icon: ClipboardCheckIcon },
-    { to: "/blockchain/alerts", label: "nav.tamper_alerts", icon: ShieldAlertIcon, alerts: "live" },
   ],
 };
 
@@ -88,49 +108,19 @@ export function Sidebar({ mobileOpen = false, onNavigate }) {
       return next;
     });
   }
-  const [alertCount, setAlertCount] = useState(null);
-
-  const needsAlertCount = links.some((l) => l.alerts === "live");
-
-  // FUNCTION F12: Blockchain Tamper Detection sidebar badge
-  // STATUS: IMPLEMENTED (frontend), reads the existing, already-working
-  // GET /api/blockchain/alerts endpoint (open alerts only, per its own
-  // WHERE resolvedAt IS NULL filter), so the count is always accurate as
-  // of the last fetch.
-  // TODO: this only refetches on mount/route-role change. If you want it
-  // to update the instant an alert is resolved elsewhere in the app
-  // without a full nav remount, lift this into shared state instead.
-  // NOTE: only rendered for General Manager / System Administrator, since
-  // that's what the backend's requireRole on /alerts already allows.
-  useEffect(() => {
-    if (!needsAlertCount) return;
-    let cancelled = false;
-    listTamperAlerts()
-      .then((data) => {
-        if (!cancelled) setAlertCount(data.length);
-      })
-      .catch(() => {
-        if (!cancelled) setAlertCount(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [needsAlertCount]);
-
   return (
     <div className="sidebar-slot">
       <aside className={"sidebar" + (mobileOpen ? " sidebar-open" : "")}>
         <div className="sidebar-brand">
           <img src="/images/logo.png" alt="" className="sidebar-logo" />
           <span className="sidebar-brand-name">
-            Brick <span className="sidebar-brand-x">x</span> Brick
+            JJC-R
           </span>
         </div>
 
         <nav className="sidebar-nav">
           {links.map((link) => {
             const Icon = link.icon;
-            const showBadge = link.alerts === "live" && alertCount != null && alertCount > 0;
             const hasChildren = Boolean(link.children);
             const groupOpen = hasChildren && openGroups.has(link.to);
             return (
@@ -147,11 +137,6 @@ export function Sidebar({ mobileOpen = false, onNavigate }) {
                     <Icon />
                   </span>
                   <span className="sidebar-link-label">{t(link.label)}</span>
-                  {showBadge && (
-                    <span className="sidebar-link-badge" aria-label={`${alertCount} open ${t("nav.tamper_alerts")}`}>
-                      {alertCount > 9 ? "9+" : alertCount}
-                    </span>
-                  )}
                 </NavLink>
                 {hasChildren && (
                   <button

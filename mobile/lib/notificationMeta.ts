@@ -6,6 +6,8 @@
 import type { Href } from "expo-router";
 
 import type { AppNotification } from "./api";
+import type { MobileRole } from "./auth";
+import { managerRouteForNotification } from "./manager-routes";
 
 type IconName =
   | "ticket.fill"
@@ -30,11 +32,26 @@ const META: Record<string, Meta> = {
   ScheduleVarianceAlert: { icon: "clock.fill",       bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.schedule_variance" },
   ExpenseRejected:       { icon: "receipt",          bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.expense_rejected" },
   ExpenseApproved:       { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.expense_approved" },
-  TamperAlert:           { icon: "shield.lefthalf.filled", bg: "#FDE8E8", fg: "#9F1239", fallbackKey: "notif.fallback.tamper_alert" },
   TaskAssigned:          { icon: "list.clipboard.fill", bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.task_assigned" },
   TaskAcknowledged:      { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.task_acknowledged" },
   TaskFlagged:           { icon: "xmark.circle.fill",     bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.task_flagged" },
   CheckinFlagged:        { icon: "xmark.circle.fill",     bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.checkin_flagged_sm" },
+  WorkerTransferred:     { icon: "folder.fill",      bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.worker_transferred" },
+  WorkerSeparated:       { icon: "folder.fill",      bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.worker_separated" },
+  AttendanceNeedsReview: { icon: "folder.fill",      bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.attendance_needs_review" },
+  AttendanceFlagged:     { icon: "xmark.circle.fill", bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.attendance_flagged" },
+  PayRunSubmitted:       { icon: "folder.fill",       bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.pay_run_submitted" },
+  PayRunApproved:        { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.pay_run_approved" },
+  PayRunReturned:        { icon: "xmark.circle.fill", bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.pay_run_returned" },
+  PayRunReleased:        { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.pay_run_released" },
+  CashAdvanceRequested:  { icon: "folder.fill",       bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.cash_advance_requested" },
+  CashAdvanceApproved:   { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.cash_advance_approved" },
+  CashAdvanceRejected:   { icon: "xmark.circle.fill", bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.cash_advance_rejected" },
+  CashAdvanceReleased:   { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.cash_advance_released" },
+  DisputeFiled:          { icon: "folder.fill",       bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.dispute_filed" },
+  DisputeUpdated:        { icon: "checkmark.circle.fill", bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.dispute_updated" },
+  DisputeEscalated:      { icon: "folder.fill",       bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.dispute_escalated" },
+  DisputeOverdue:        { icon: "xmark.circle.fill", bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.dispute_overdue" },
   ProjectAssigned:       { icon: "folder.fill",      bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.project_assigned" },
   ProjectActivated:      { icon: "arrow.up.forward.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.project_activated" },
   ReceiptScanReady:      { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.scan_ready" },
@@ -110,7 +127,9 @@ export function groupByDay(notifications: AppNotification[]): [string, AppNotifi
 // union and every call site's router.push/replace fails to type-check. Each
 // of these is a route we know is valid, so it's asserted `as Href` here,
 // once, at the source, rather than cast at every call site.
-export function routeForNotification(n: AppNotification, role: "Purchaser" | "Site Manager"): Href | null {
+export function routeForNotification(n: AppNotification, role: MobileRole): Href | null {
+  // General Manager, Project Manager and HR have their own screens (P2).
+  if (role !== "Purchaser" && role !== "Site Manager") return managerRouteForNotification(n, role) as Href | null;
   const type = n.relatedentitytype;
   if (type === "Ticket") {
     if (role === "Site Manager") return `/site-manager/my-requests?focus=${n.relatedentityid}` as Href;
@@ -122,11 +141,23 @@ export function routeForNotification(n: AppNotification, role: "Purchaser" | "Si
     // A flag points at one check-in: open what was sent, with the PM's comment.
     return (n.relatedentityid ? `/site-manager/checkin/${n.relatedentityid}` : "/site-manager/checkin") as Href;
   }
+  if (type === "AttendanceSheet" && role === "Site Manager") {
+    // A flag on a visit: History in the Visits tab shows it with the PM's comment.
+    return "/site-manager/visits" as Href;
+  }
+  if (type === "CashAdvance" && role === "Site Manager") {
+    // The answer to a request: the Requests segment of the Visits tab lists it with its status.
+    return "/site-manager/visits?tab=advances" as Href;
+  }
+  if (type === "Dispute" && role === "Site Manager") {
+    // A decision on a dispute they filed: the Disputes segment of the Visits tab lists it with its state.
+    return "/site-manager/visits?tab=disputes" as Href;
+  }
   if (type === "ReceiptScan") {
     // A finished receipt scan: the Purchaser's Turn In tab lists them; a Site Manager's receipts are on the Receipt tab.
     return (role === "Purchaser" ? "/turn-in" : "/(tabs)") as Href;
   }
-  // Milestone/Project/Expense/TamperAlert: no mobile screen for these yet,
+  // Milestone/Project/Expense: no mobile screen for these yet,
   // mark read only (mirrors the web app's "Unknown -> mark read only").
   return null;
 }

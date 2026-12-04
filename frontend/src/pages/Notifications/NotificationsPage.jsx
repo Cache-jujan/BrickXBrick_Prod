@@ -7,7 +7,6 @@ import {
 } from "../../api/notificationsApi";
 import { extractErrorMessage } from "../../api/client";
 import { subscribeNotificationsRefresh } from "../../utils/notificationSync";
-import { humanizeNotification } from "../../utils/plainLanguage";
 import { metaFor, relativeTime, groupByDay, routeForNotification, notificationText } from "../../utils/notificationMeta";
 import { useAuth } from "../../context/AuthContext";
 import { useLocale } from "../../i18n/LocaleProvider";
@@ -154,7 +153,7 @@ export function NotificationsPage() {
                         <Icon />
                       </span>
                       <span className="notifications-row-body">
-                        <p className="notifications-row-message">{notificationText(n, t, humanizeNotification)}</p>
+                        <p className="notifications-row-message">{notificationText(n, t)}</p>
                         <p className="notifications-row-time">{relativeTime(n.createdat, t, formatDate)}</p>
                       </span>
                       {!n.isread && <span className="notifications-row-dot" aria-hidden="true" />}

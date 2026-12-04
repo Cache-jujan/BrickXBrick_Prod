@@ -92,7 +92,7 @@ jobs:
         with:
           context: ./backend
           push: false
-          tags: brickxbrick-backend:ci
+          tags: jjcr-backend:ci
 
   migrations:
     runs-on: ubuntu-latest
@@ -105,7 +105,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: brickxbrick_ci
+          POSTGRES_DB: jjcr_ci
         ports:
           - 5432:5432
         options: >-
@@ -114,7 +114,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/brickxbrick_ci
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jjcr_ci
     steps:
       - uses: actions/checkout@v4
 

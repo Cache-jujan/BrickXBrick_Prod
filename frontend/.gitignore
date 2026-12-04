@@ -7,7 +7,6 @@ build/
 .DS_Store
 android/app/build/
 ios/build/
-geth-data/
 keystore/
 password.txt
 backend/keystore/

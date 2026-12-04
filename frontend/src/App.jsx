@@ -18,7 +18,6 @@ import { UserManagementPage } from "./pages/Admin/UserManagementPage";
 import { VendorMasterListPage } from "./pages/Admin/VendorMasterListPage";
 import { ActivityLogPage } from "./pages/Admin/ActivityLogPage";
 import { NotAuthorizedPage } from "./pages/NotAuthorizedPage";
-import { TamperAlertsPage } from "./pages/Blockchain/TamperAlertsPage";
 import { ReportsPage } from "./pages/Reports/ReportsPage";
 import { CreateTicketPage } from "./pages/Tickets/CreateTicketPage";
 import { TicketQueuePage } from "./pages/Tickets/TicketQueuePage";
@@ -33,6 +32,18 @@ import { SetPasswordPage } from "./pages/Auth/SetPasswordPage";
 import { LegalPage } from "./pages/Legal/LegalPage";
 import { AccountPage } from "./pages/Account/AccountPage";
 import { MobileOnlyPage } from "./pages/MobileOnlyPage";
+import { HRHomePage } from "./pages/HR/HRHomePage";
+import { PayrollSettingsPage } from "./pages/Payroll/PayrollSettingsPage";
+import { PayRunsPage } from "./pages/Payroll/PayRunsPage";
+import { CashAdvancesPage } from "./pages/Payroll/CashAdvancesPage";
+import { DisputesPage } from "./pages/Payroll/DisputesPage";
+import { LaborCostPage } from "./pages/Payroll/LaborCostPage";
+import { OfficeAttendancePage } from "./pages/Payroll/OfficeAttendancePage";
+import { PayRunDetailPage } from "./pages/Payroll/PayRunDetailPage";
+import { AttendanceGridPage } from "./pages/Attendance/AttendanceGridPage";
+import { WorkforceListPage } from "./pages/Workforce/WorkforceListPage";
+import { WorkerProfilePage } from "./pages/Workforce/WorkerProfilePage";
+import { MasterfileImportPage } from "./pages/Workforce/MasterfileImportPage";
 import { MilestoneTimelinePreviewPage } from "./pages/Projects/MilestoneTimelinePreviewPage";
 import { LocaleProvider } from "./i18n/LocaleProvider";
 import { ToastProvider } from "./components/ui/Toast";
@@ -145,11 +156,11 @@ export default function App() {
                 </RoleRoute>
               }
             />
-            {/* C6: who changed what, across every project. GM only; the trail is read only. */}
+            {/* C6: who changed what, across every project. GM and HR; the trail is read only. */}
             <Route
               path="/audit"
               element={
-                <RoleRoute allow={["General Manager"]}>
+                <RoleRoute allow={["General Manager", "HR & Payroll Officer"]}>
                   <ActivityLogPage />
                 </RoleRoute>
               }
@@ -245,6 +256,108 @@ export default function App() {
               }
             />
 
+            {/* HR & Payroll area: HR works here day to day, the General Manager can look in. */}
+            <Route
+              path="/hr"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager"]}>
+                  <HRHomePage />
+                </RoleRoute>
+              }
+            />
+
+            <Route
+              path="/attendance"
+              element={
+                <RoleRoute allow={["Project Manager", "General Manager", "HR & Payroll Officer"]}>
+                  <AttendanceGridPage />
+                </RoleRoute>
+              }
+            />
+
+            <Route
+              path="/hr/workers"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager"]}>
+                  <WorkforceListPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/hr/workers/import"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer"]}>
+                  <MasterfileImportPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/hr/workers/:id"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager"]}>
+                  <WorkerProfilePage />
+                </RoleRoute>
+              }
+            />
+
+            <Route
+              path="/payroll/runs"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager", "Project Manager"]}>
+                  <PayRunsPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/payroll/cash-advances"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager", "Project Manager"]}>
+                  <CashAdvancesPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/payroll/office-attendance"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager"]}>
+                  <OfficeAttendancePage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/payroll/labor-cost"
+              element={
+                <RoleRoute allow={["General Manager", "Project Manager"]}>
+                  <LaborCostPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/payroll/disputes"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager", "Project Manager"]}>
+                  <DisputesPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/payroll/runs/:id"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager", "Project Manager"]}>
+                  <PayRunDetailPage />
+                </RoleRoute>
+              }
+            />
+
+            <Route
+              path="/hr/payroll-settings"
+              element={
+                <RoleRoute allow={["HR & Payroll Officer", "General Manager", "Project Manager"]}>
+                  <PayrollSettingsPage />
+                </RoleRoute>
+              }
+            />
+
             <Route
               path="/admin/vendors"
               element={
@@ -260,15 +373,6 @@ export default function App() {
               element={
                 <RoleRoute allow={["General Manager"]}>
                   <ReportsPage />
-                </RoleRoute>
-              }
-            />
-
-            <Route
-              path="/blockchain/alerts"
-              element={
-                <RoleRoute allow={["General Manager", "System Administrator"]}>
-                  <TamperAlertsPage />
                 </RoleRoute>
               }
             />
@@ -295,6 +399,7 @@ function RootRedirect() {
     "Site Manager": "/dashboard/sm",
     Purchaser: "/dashboard/purchaser",
     "System Administrator": "/dashboard/admin",
+    "HR & Payroll Officer": "/hr",
   };
   return <Navigate to={dashboards[user.role] || "/login"} replace />;
 }

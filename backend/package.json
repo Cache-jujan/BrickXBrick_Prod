@@ -1,7 +1,7 @@
 {
-  "name": "brickxbrick-backend",
+  "name": "jjcr-backend",
   "version": "0.1.0",
-  "description": "Brick x Brick backend API (Node.js + Express)",
+  "description": "JJC-R backend API (Node.js + Express)",
   "main": "src/server.js",
   "type": "commonjs",
   "scripts": {
@@ -27,7 +27,6 @@
     "multer": "^2.3.0",
     "pdf-lib": "^1.17.1",
     "pdfmake": "~0.2.23",
-    "pg": "^8.12.0",
-    "web3": "^4.16.0"
+    "pg": "^8.12.0"
   }
 }

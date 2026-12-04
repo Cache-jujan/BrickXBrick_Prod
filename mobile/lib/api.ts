@@ -236,6 +236,113 @@ export async function fetchCheckinsToday(): Promise<CheckinsToday> {
   return data;
 }
 
+// ---- Site visits (A4) ----
+export type CrewMember = { workerId: string; workerCode: string | null; fullName: string; nickname: string | null; source: "assigned" | "recent" };
+export type VisitConfig = { photoLimit: number; regularHours: number; otCapHours: number };
+export type VisitLineOut = {
+  workerId: string; workerCode: string | null; fullName: string; present: boolean; regularHours: number | null; otHours: number | null;
+  lateMinutes: number | null; notAssignedHere: boolean; noOtPhoto: boolean; status: "counted" | "needs_review" | "corrected"; reviewReason: string | null;
+};
+export type VisitSheet = {
+  sheetId: string; projectId: string; projectName: string; visit: "Morning" | "Midday" | "EndOfDay" | "OT"; workDate: string;
+  capturedAt: string; submittedAt: string; flags: string[]; review: { decision: string; comment: string | null; reviewedAt: string } | null; lines: VisitLineOut[];
+};
+
+async function getJson<T>(path: string, failure: string): Promise<T> {
+  const res = await apiFetch(`${API_URL}${path}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `${failure} (${res.status})`);
+  return data;
+}
+export const fetchCrew = (projectId: string) =>
+  getJson<{ crew: CrewMember[] }>(`/api/workforce/crew?projectId=${encodeURIComponent(projectId)}`, "Failed to load the crew");
+export const fetchCrewSearch = (projectId: string, q: string) =>
+  getJson<{ results: (Omit<CrewMember, "source"> & { source: "other" })[] }>(`/api/workforce/crew/search?projectId=${encodeURIComponent(projectId)}&q=${encodeURIComponent(q)}`, "Search failed");
+export const fetchVisitConfig = () => getJson<VisitConfig>("/api/visits/config", "Failed to load the visit settings");
+export const fetchVisitsMine = (from?: string, to?: string) =>
+  getJson<{ from: string; to: string; sheets: VisitSheet[] }>(`/api/visits/mine${from && to ? `?from=${from}&to=${to}` : ""}`, "Failed to load your visits");
+
+// ---- Manager view (P2): the week grid and a project's visits, hours only ----
+export type GridSheet = { sheetId: string; visit: VisitSheet["visit"]; flags: string[]; reviewLines: number; clockSuspect: boolean; decision: string | null };
+export type VisitGrid = { weekStart: string; weekEnd: string; days: string[]; projects: { projectId: string; name: string; status: string; cells: Record<string, GridSheet[]> }[] };
+export type ManagerVisit = {
+  sheetId: string; visit: VisitSheet["visit"]; workDate: string; capturedAt: string; submittedAt: string; recordedByName: string;
+  clockSuspect: boolean; syncDelayMinutes: number | null; flags: string[];
+  checkin: { siteStatus: string; summary: string; issues: string | null } | null;
+  photos: { photoId: string; url: string; capturedAt: string | null; workerIds: string[] }[];
+  review: { decision: string; comment: string | null; reviewedAt: string } | null;
+  lines: VisitLineOut[];
+};
+export const fetchVisitGrid = () => getJson<VisitGrid>("/api/visits/grid", "Failed to load attendance");
+export const fetchProjectDay = (projectId: string, day: string) =>
+  getJson<{ sheets: ManagerVisit[] }>(`/api/visits/project/${projectId}?from=${day}&to=${day}`, "Failed to load the visits");
+export async function reviewVisitSheet(sheetId: string, decision: "Acknowledged" | "Flagged", comment?: string) {
+  const res = await apiFetch(`${API_URL}/api/visits/${sheetId}/review`, {
+    method: "PATCH", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ decision, comment }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Could not save your review (${res.status})`);
+  return data;
+}
+
+// ---- Pay runs waiting for approval (R3): totals only, never a per-worker amount ----
+export type PayRunRow = { runId: string; status: string; payGroup: string; startDate: string; endDate: string; payday: string; workers: number; gross?: string; deductions?: string; net?: string; warningCount?: number; share?: string };
+export const fetchPayRuns = async () => (await getJson<{ runs: PayRunRow[] }>("/api/pay-runs", "Failed to load pay runs")).runs;
+async function payRunStep(runId: string, step: "approve" | "return", body?: object) {
+  const res = await apiFetch(`${API_URL}/api/pay-runs/${runId}/${step}`, { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `The pay run could not be updated (${res.status})`);
+}
+export const approvePayRun = (runId: string) => payRunStep(runId, "approve");
+export const returnPayRun = (runId: string, comment: string) => payRunStep(runId, "return", { comment });
+
+// ---- Cash advances (CA2) ----
+export type AdvanceRow = {
+  caId: string; workerId: string; workerCode: string; fullName: string; projectId: string | null; projectName: string | null;
+  requestedAt: string; requested: string; note: string | null; status: "Requested" | "Approved" | "Rejected" | "Released" | "Cancelled";
+  rejectReason: string | null; requestedByName: string | null; balance?: string; approved?: string | null; installment?: string | null;
+};
+export const fetchMyAdvances = () => getJson<{ caDay: string; isCaDay: boolean; requests: AdvanceRow[] }>("/api/cash-advances/mine", "Failed to load your cash advance requests");
+export const fetchPendingAdvances = async () => (await getJson<{ requests: AdvanceRow[] }>("/api/cash-advances/pending", "Failed to load cash advance requests")).requests;
+async function advanceStep(path: string, body: object, fallback: string) {
+  const res = await apiFetch(`${API_URL}/api/cash-advances${path}`, { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `${fallback} (${res.status})`);
+  return data as AdvanceRow;
+}
+export const requestAdvance = (body: { workerId: string; projectId: string; amount: string; note?: string }) => advanceStep("", body, "The request could not be sent");
+export const approveAdvance = (id: string, body: { amount?: string; installment?: string }) => advanceStep(`/${id}/approve`, body, "The request could not be approved");
+export const rejectAdvance = (id: string, reason: string) => advanceStep(`/${id}/reject`, { reason }, "The request could not be rejected");
+export const cancelAdvance = (id: string) => advanceStep(`/${id}/cancel`, {}, "The request could not be withdrawn");
+
+// ---- Disputes (D1, D2) ----
+// The Site Manager gets words and hours only: the server leaves out every amount (claimedAmount is absent for them).
+export type DisputeState = "Filed" | "PMVerification" | "WithHR" | "Upheld" | "Denied" | "Escalated" | "Closed";
+export type DisputeRow = {
+  disputeId: string; workerId: string; workerCode: string; workerName: string; type: "Attendance" | "Overtime" | "Late" | "Pay" | "CashAdvance";
+  state: DisputeState; workDate: string | null; projectId: string | null; projectName: string | null; filedByName: string; filedAt: string;
+  claim: string; claimedHours: string | null; claimedOtHours: string | null; claimedLateMinutes: number | null; claimedAmount?: string | null;
+  note: string | null; hasPhoto: boolean; pmConfirmed: boolean | null; escalatedOnce: boolean; decisionReason: string | null;
+  stateChangedAt: string; ageDays: number; overdue: boolean;
+};
+export type DisputeDetail = DisputeRow & {
+  events: { from: DisputeState | null; to: DisputeState; comment: string | null; at: string; actorName: string }[];
+  original: {
+    line?: { present: boolean; regularHours: string | null; otHours: string | null; lateMinutes: number | null; visit: string; workDate: string; projectName: string };
+    photos?: { photoId: string; url: string | null }[]; claimPhotoUrl?: string | null;
+    correction?: { deltaRegularHours: string; deltaOtHours: string; deltaLateMinutes: number; reason: string };
+  };
+};
+export const fetchDisputes = async (state?: DisputeState) =>
+  (await getJson<{ disputes: DisputeRow[] }>(`/api/disputes${state ? `?state=${state}` : ""}`, "Failed to load disputes")).disputes;
+export const fetchDispute = (id: string) => getJson<DisputeDetail>(`/api/disputes/${id}`, "Failed to load the dispute");
+export async function transitionDispute(id: string, body: { toState: DisputeState; comment?: string; confirms?: boolean; correction?: Record<string, string> }) {
+  const res = await apiFetch(`${API_URL}/api/disputes/${id}/transition`, { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `The dispute could not be updated (${res.status})`);
+  return data as DisputeRow;
+}
+
 export async function fetchActiveProjects(): Promise<Project[]> {
   const res = await apiFetch(`${API_URL}/api/projects?status=Active`, {
     headers: authHeaders(),

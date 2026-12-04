@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import messages from "../../../shared/i18n/messages.json";
 
-const STORAGE_KEY = "brickxbrick.locale.v1";
+const STORAGE_KEY = "jjcr.locale.v1";
 export const SUPPORTED_LOCALES = ["en", "ceb", "fil"];
 const LocaleContext = createContext(null);
 

@@ -418,7 +418,7 @@ a.topbar-menu-item:hover {
   }
 }
 
-/* A long trail (for example "Record protection / Tamper alerts") must never push the
+/* A long trail (for example "Record protection / Activity log") must never push the
    bell and profile off a phone screen: the trail may shrink, and on a phone only the
    current page is shown. */
 .topbar-trail {

@@ -1,0 +1,8 @@
+employee_code,employee_name,punch_datetime,punch_type,device_id,verify_method,source_ref
+1001,Sample Employee A,2026-12-01 07:52:10,IN,DELI-OFFICE-1,FINGERPRINT,row 2
+1001,Sample Employee A,2026-12-01 12:01:44,BREAK_OUT,DELI-OFFICE-1,FINGERPRINT,row 3
+1001,Sample Employee A,2026-12-01 12:58:03,BREAK_IN,DELI-OFFICE-1,FINGERPRINT,row 4
+1001,Sample Employee A,2026-12-01 17:04:31,OUT,DELI-OFFICE-1,FINGERPRINT,row 5
+1002,Sample OJT B,2026-12-01 08:14:55,IN,DELI-OFFICE-1,FINGERPRINT,row 6
+1002,Sample OJT B,2026-12-01 17:00:12,,DELI-OFFICE-1,FINGERPRINT,row 7
+1003,Sample Employee C,2026-12-01 08:00:02,IN,DELI-OFFICE-1,MANUAL,HR entry - machine down

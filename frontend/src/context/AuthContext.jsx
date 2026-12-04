@@ -12,6 +12,7 @@ export const ROLE_DASHBOARDS = {
   "Site Manager": "/dashboard/sm",
   Purchaser: "/dashboard/purchaser",
   "System Administrator": "/dashboard/admin",
+  "HR & Payroll Officer": "/hr",
 };
 
 export function AuthProvider({ children }) {

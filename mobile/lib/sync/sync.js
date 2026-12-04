@@ -6,7 +6,7 @@
 //      photo (POST /api/tasks/:id/photo) and save the URL on the row, so a
 //      failed batch never uploads the same photo twice;
 //      (daily check-ins do the same for each of their photos, up to 3);
-//   2. send ONE batch: { items: [{ uuid, type: "expense" | "task_update" | "daily_checkin", data,
+//   2. send ONE batch: { items: [{ uuid, type: "expense" | "task_update" | "daily_checkin" | "site_visit", data,
 //        capturedAt, lastServerSeenAt? }] }
 //      capturedAt is the phone's clock when the item was saved; lastServerSeenAt is the
 //      newest server time the phone had heard then (N1, lib/sync/server-clock.js). It is
@@ -43,11 +43,25 @@ import {
   markCheckinRejected,
   markLabelSynced,
   purgeSyncedCheckins,
+  getPendingVisits,
+  setVisitPhotoKeys,
+  markVisitSynced,
+  markVisitRejected,
+  purgeSyncedVisits,
+  getPendingDisputes,
+  setDisputePhotoKey,
+  markDisputeSynced,
+  markDisputeRejected,
+  purgeSyncedDisputes,
 } from "@/lib/sync/db";
+import { buildVisitData, visitTooOld } from "@/lib/sync/site-visit";
+import { buildDisputeData, disputeTooOld } from "@/lib/sync/dispute";
 import {
+  uploadDisputePhoto,
   PhotoUploadRejected,
   uploadTaskPhoto,
   uploadCheckinPhoto,
+  uploadVisitPhoto,
   uploadQueuedScan,
   deleteQueuedPhoto,
 } from "@/lib/sync/task-photo";
@@ -113,6 +127,73 @@ async function uploadCheckinPhotos(rows, upload) {
   return { ready, rejectedItems, postponedItems };
 }
 
+// Step 1 for the site visits: a visit older than 72 hours is reported, never sent; every other one uploads each
+// photo that has no server key yet. Keys are saved after EACH photo, so a failed batch never uploads one twice.
+async function uploadVisitPhotos(rows, upload, now = Date.now()) {
+  const ready = [];
+  const rejectedItems = [];
+  const postponedItems = [];
+  for (const row of rows) {
+    if (visitTooOld(row.captured_at, now)) {
+      const message = "This visit was saved more than 3 days ago and can no longer be sent.";
+      markVisitRejected(row.client_id, "TOO_OLD", message);
+      rejectedItems.push({ kind: "site_visit", id: row.client_id, code: "TOO_OLD", message });
+      continue;
+    }
+    const keys = [...row.server_photo_keys];
+    try {
+      for (let i = keys.length; i < row.photo_paths.length; i += 1) {
+        keys.push(await upload(row.project_id, row.photo_paths[i]));
+        setVisitPhotoKeys(row.client_id, keys);
+      }
+      ready.push({ ...row, server_photo_keys: keys });
+    } catch (error) {
+      if (error?.unauthorized) throw error;
+      if (error instanceof PhotoUploadRejected) {
+        markVisitRejected(row.client_id, error.code, error.message);
+        rejectedItems.push({ kind: "site_visit", id: row.client_id, code: error.code, message: error.message });
+      } else {
+        devLog("[sync] visit photo upload postponed:", error?.message ?? error);
+        postponedItems.push({ kind: "site_visit", id: row.client_id, message: error?.message ?? String(error) });
+      }
+    }
+  }
+  return { ready, rejectedItems, postponedItems };
+}
+
+// Step 1 for the disputes: older than 72 hours is reported, never sent; the one photo (if any) uploads once and its key is saved.
+async function uploadDisputePhotos(rows, upload, now = Date.now()) {
+  const ready = [];
+  const rejectedItems = [];
+  const postponedItems = [];
+  for (const row of rows) {
+    if (disputeTooOld(row.created_at, now)) {
+      const message = "This dispute was saved more than 3 days ago and can no longer be sent.";
+      markDisputeRejected(row.client_id, "TOO_OLD", message);
+      rejectedItems.push({ kind: "dispute", id: row.client_id, code: "TOO_OLD", message });
+      continue;
+    }
+    try {
+      let key = row.server_photo_key;
+      if (row.photo_path && !key) {
+        key = await upload(row.photo_path);
+        setDisputePhotoKey(row.client_id, key);
+      }
+      ready.push({ ...row, server_photo_key: key });
+    } catch (error) {
+      if (error?.unauthorized) throw error;
+      if (error instanceof PhotoUploadRejected) {
+        markDisputeRejected(row.client_id, error.code, error.message);
+        rejectedItems.push({ kind: "dispute", id: row.client_id, code: error.code, message: error.message });
+      } else {
+        devLog("[sync] dispute photo upload postponed:", error?.message ?? error);
+        postponedItems.push({ kind: "dispute", id: row.client_id, message: error?.message ?? String(error) });
+      }
+    }
+  }
+  return { ready, rejectedItems, postponedItems };
+}
+
 // Step 0 for receipts saved offline: upload each one for reading. The server
 // reads it in the background and it shows up under "Scanned receipts".
 async function uploadQueuedScans(rows, upload, removeFile, result) {
@@ -166,6 +247,8 @@ async function syncOnce(deps) {
     tasks: { synced: 0, rejected: 0 },
     scans: { uploaded: 0, rejected: 0 },
     checkins: { synced: 0, rejected: 0 },
+    visits: { synced: 0, rejected: 0 },
+    disputes: { synced: 0, rejected: 0 },
     rejectedItems: [],
     postponedItems: [],
     syncedItems: [], // [{ kind, title, project, amount }] what was sent, for the pop-up
@@ -192,7 +275,20 @@ async function syncOnce(deps) {
   result.rejectedItems.push(...checkinPhotos.rejectedItems);
   result.postponedItems.push(...checkinPhotos.postponedItems);
 
+  const visitRows = role === "Site Manager" ? getPendingVisits(session.user.id) : [];
+  const visitPhotos = await uploadVisitPhotos(visitRows, deps.uploadVisitPhoto || uploadVisitPhoto, deps.now);
+  result.visits.rejected += visitPhotos.rejectedItems.length;
+  result.rejectedItems.push(...visitPhotos.rejectedItems);
+  result.postponedItems.push(...visitPhotos.postponedItems);
+
+  const disputeRows = role === "Site Manager" ? getPendingDisputes(session.user.id) : [];
+  const disputePhotos = await uploadDisputePhotos(disputeRows, deps.uploadDisputePhoto || uploadDisputePhoto, deps.now);
+  result.disputes.rejected += disputePhotos.rejectedItems.length;
+  result.rejectedItems.push(...disputePhotos.rejectedItems);
+  result.postponedItems.push(...disputePhotos.postponedItems);
+
   const items = [
+    ...disputePhotos.ready.map((row) => ({ uuid: row.client_id, type: "dispute", data: buildDisputeData(row) })),
     ...expenseRows.map((row) => ({
       uuid: row.uuid,
       type: "expense",
@@ -221,6 +317,12 @@ async function syncOnce(deps) {
       },
       ...clockStamps(row.captured_at, row.last_server_seen_at),
     })),
+    ...visitPhotos.ready.map((row) => ({
+      uuid: row.client_id,
+      type: "site_visit",
+      data: buildVisitData(row),
+      ...clockStamps(row.captured_at, row.last_server_seen_at),
+    })),
   ];
 
   if (items.length > 0) {
@@ -239,9 +341,15 @@ async function syncOnce(deps) {
     const expenseIds = new Set(expenseRows.map((row) => row.uuid));
     const taskIds = new Set(photos.ready.map((row) => row.update_id));
     const checkinIds = new Set(checkinPhotos.ready.map((row) => row.client_id));
+    const visitIds = new Set(visitPhotos.ready.map((row) => row.client_id));
+    const disputeIds = new Set(disputePhotos.ready.map((row) => row.client_id));
 
     for (const id of syncedIds) {
-      if (expenseIds.has(id)) {
+      if (disputeIds.has(id)) {
+        markDisputeSynced(id);
+        result.disputes.synced += 1;
+        result.syncedItems.push(markLabelSynced(id) ?? { kind: "dispute", title: null });
+      } else if (expenseIds.has(id)) {
         markSynced(id);
         result.expenses.synced += 1;
         result.syncedItems.push(markLabelSynced(id) ?? { kind: "expense", title: null });
@@ -249,6 +357,10 @@ async function syncOnce(deps) {
         markTaskUpdateSynced(id);
         result.tasks.synced += 1;
         result.syncedItems.push(markLabelSynced(id) ?? { kind: "task_update", title: null });
+      } else if (visitIds.has(id)) {
+        markVisitSynced(id);
+        result.visits.synced += 1;
+        result.syncedItems.push(markLabelSynced(id) ?? { kind: "site_visit", title: null });
       } else if (checkinIds.has(id)) {
         markCheckinSynced(id);
         result.checkins.synced += 1;
@@ -266,8 +378,26 @@ async function syncOnce(deps) {
         result.postponedItems.push({ kind: "daily_checkin", id: row.client_id, message: "The server could not check this check-in yet." });
       }
     }
+    for (const row of visitPhotos.ready) {
+      if (!answered.has(row.client_id)) {
+        result.postponedItems.push({ kind: "site_visit", id: row.client_id, message: "The server could not check this visit yet." });
+      }
+    }
+    for (const row of disputePhotos.ready) {
+      if (!answered.has(row.client_id)) {
+        result.postponedItems.push({ kind: "dispute", id: row.client_id, message: "The server could not check this dispute yet." });
+      }
+    }
     for (const r of rejected) {
-      if (checkinIds.has(r.id)) {
+      if (disputeIds.has(r.id)) {
+        markDisputeRejected(r.id, r.code, r.message);
+        result.disputes.rejected += 1;
+        result.rejectedItems.push({ kind: "dispute", id: r.id, code: r.code, message: r.message });
+      } else if (visitIds.has(r.id)) {
+        markVisitRejected(r.id, r.code, r.message);
+        result.visits.rejected += 1;
+        result.rejectedItems.push({ kind: "site_visit", id: r.id, code: r.code, message: r.message });
+      } else if (checkinIds.has(r.id)) {
         markCheckinRejected(r.id, r.code, r.message);
         result.checkins.rejected += 1;
         result.rejectedItems.push({ kind: "daily_checkin", id: r.id, code: r.code, message: r.message });
@@ -286,9 +416,11 @@ async function syncOnce(deps) {
   purgeSynced();
   for (const path of purgeSyncedTaskUpdates()) await removeFile(path);
   for (const path of purgeSyncedCheckins()) await removeFile(path);
+  for (const path of purgeSyncedVisits()) await removeFile(path);
+  for (const path of purgeSyncedDisputes()) await removeFile(path);
 
-  result.synced = result.expenses.synced + result.tasks.synced + result.scans.uploaded + result.checkins.synced;
-  result.rejected = result.expenses.rejected + result.tasks.rejected + result.scans.rejected + result.checkins.rejected;
+  result.synced = result.expenses.synced + result.tasks.synced + result.scans.uploaded + result.checkins.synced + result.visits.synced + result.disputes.synced;
+  result.rejected = result.expenses.rejected + result.tasks.rejected + result.scans.rejected + result.checkins.rejected + result.visits.rejected + result.disputes.rejected;
   return result;
 }
 

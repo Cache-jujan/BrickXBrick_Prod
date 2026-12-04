@@ -10,7 +10,7 @@ const req = (origin) => ({ get: (h) => (h.toLowerCase() === "origin" ? origin : 
 
 test("FRONTEND_URL is used and a trailing slash does not double up", () => {
   assert.equal(setPasswordUrl(req(), { FRONTEND_URL: "http://127.0.0.1:5173/" }), "http://127.0.0.1:5173/set-password");
-  assert.equal(setPasswordUrl(req(), { FRONTEND_URL: "https://brickxbrick.example.com" }), "https://brickxbrick.example.com/set-password");
+  assert.equal(setPasswordUrl(req(), { FRONTEND_URL: "https://jjcr.example.com" }), "https://jjcr.example.com/set-password");
 });
 
 test("FRONTEND_URL wins over the browser's origin", () => {

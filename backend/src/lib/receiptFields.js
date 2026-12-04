@@ -33,7 +33,6 @@ const EXPENSE_COLUMNS = `
   tin,
   birpermitnumber      AS "birPermitNumber",
   lineitems            AS "lineItems",
-  blockchainstatus     AS "blockchainStatus",
   submitnote           AS "submitNote"
 `;
 

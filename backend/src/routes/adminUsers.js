@@ -7,11 +7,12 @@ const { setPasswordUrl } = require("../lib/passwordLink");
 const { findOpenWork, hasOpenWork, describeOpenWork } = require("../lib/userOpenWork");
 const { loadAdminOverview } = require("../lib/adminOverview");
 const { roleSlug } = require("../lib/displayName");
+const { saveSettingsWithAudit } = require("../lib/settingsAudit");
 const { requireAuth } = require("../middleware/auth");
 const { requireRole } = require("../middleware/requireRole");
 const { LIMITS, InputError, text } = require("../lib/inputRules");
 const {
-  loadRoleUsage, validateRoleLimits, saveRoleLimits, roleFull, lockRole, LimitInputError,
+  loadRoleUsage, validateRoleLimits, saveRoleLimits, roleFull, lockRole, LimitInputError, settingKey,
 } = require("../lib/roleLimits");
 const { GENERIC_ERROR_MESSAGE } = require("../lib/errorMessages");
 const { recordAudit } = require("../lib/audit");
@@ -35,7 +36,7 @@ router.use(requireAuth, requireRole("System Administrator"));
 
 const VALID_ROLES = [
   "General Manager", "Project Manager", "Site Manager",
-  "Purchaser", "System Administrator"
+  "Purchaser", "System Administrator", "HR & Payroll Officer"
 ];
 const VALID_STATUSES = ["Active", "Inactive"];
 
@@ -158,7 +159,10 @@ router.get("/limits", async (req, res) => {
 // Body { limits: { "Project Manager": 3 } }. Lowering a limit never removes anyone.
 router.patch("/limits", async (req, res) => {
   try {
-    await saveRoleLimits(query, validateRoleLimits(req.body));
+    const limits = validateRoleLimits(req.body);
+    await withTransaction((client) =>
+      saveSettingsWithAudit(client, req.user, Object.keys(limits).map(settingKey), (c) => saveRoleLimits((sql, params) => c.query(sql, params), limits))
+    );
     res.json(await loadRoleUsage(query));
   } catch (err) {
     if (err instanceof LimitInputError) return res.status(400).json({ error: err.message, fieldErrors: err.fieldErrors });

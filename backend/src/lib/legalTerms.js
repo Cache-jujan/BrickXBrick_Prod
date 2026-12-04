@@ -1,4 +1,4 @@
-// Terms of Use and Privacy Notice for Brick x Brick.
+// Terms of Use and Privacy Notice for JJC-R.
 //
 // This file is the ONE place the text lives. The web app and the mobile app
 // both load it from GET /api/legal, so they always show the same words.
@@ -30,14 +30,14 @@ const termsOfUse = {
     {
       heading: "1. About these terms",
       paragraphs: [
-        `Brick x Brick is the construction project and expense management system used by ${COMPANY} ("the Company"). These Terms of Use apply to everyone who signs in to the web or mobile app.`,
+        `JJC-R is the construction project and expense management system used by ${COMPANY} ("the Company"). These Terms of Use apply to everyone who signs in to the web or mobile app.`,
         "By selecting \"I agree\", you accept these terms electronically. Under the Electronic Commerce Act (Republic Act No. 8792), this has the same effect as signing them on paper.",
       ],
     },
     {
       heading: "2. Who may use the system",
       paragraphs: [
-        "Only people given an account by the Company's System Administrator may use Brick x Brick, and only for their work for the Company. Your role (General Manager, Project Manager, Site Manager, Purchaser or System Administrator) decides what you can see and do.",
+        "Only people given an account by the Company's System Administrator may use JJC-R, and only for their work for the Company. Your role (General Manager, Project Manager, Site Manager, Purchaser or System Administrator) decides what you can see and do.",
       ],
     },
     {
@@ -66,8 +66,7 @@ const termsOfUse = {
       heading: "6. Monitoring and record protection",
       bullets: [
         "The system keeps a record of important actions: who created, approved, rejected or changed a record, and when.",
-        "When an expense is approved, a digital fingerprint (hash) of it is stored on the Company's private blockchain. Any later change to that expense is detected and reported to the General Managers and System Administrators.",
-        "Tamper alerts cannot be deleted. Reviewing an alert records who reviewed it, when and why.",
+        "Records that count toward pay or money, such as approved expenses and released payslips, cannot be edited. A correction is a new record linked to the old one, and the activity log cannot be changed or deleted.",
       ],
     },
     {
@@ -110,7 +109,7 @@ const privacyNotice = {
     {
       heading: "1. Who is responsible for your data",
       paragraphs: [
-        `${COMPANY}, ${COMPANY_ADDRESS}, is the personal information controller for Brick x Brick under the Data Privacy Act of 2012 (Republic Act No. 10173). For questions or requests about your personal data, contact the Data Protection Officer: ${DPO_CONTACT}.`,
+        `${COMPANY}, ${COMPANY_ADDRESS}, is the personal information controller for JJC-R under the Data Privacy Act of 2012 (Republic Act No. 10173). For questions or requests about your personal data, contact the Data Protection Officer: ${DPO_CONTACT}.`,
       ],
     },
     {
@@ -136,13 +135,7 @@ const privacyNotice = {
       ],
     },
     {
-      heading: "4. The blockchain",
-      paragraphs: [
-        "When an expense is approved, only a fingerprint (a SHA-256 hash) of it is written to the Company's private blockchain. The fingerprint cannot be turned back into your name or the expense details. Blockchain entries cannot be deleted, so the fingerprint stays even if the expense record itself is later deleted under Section 7.",
-      ],
-    },
-    {
-      heading: "5. Who processes the data for us",
+      heading: "4. Who processes the data for us",
       paragraphs: [
         "We use these service providers to run the system. They process data only on the Company's instructions:",
       ],
@@ -152,34 +145,33 @@ const privacyNotice = {
         "Cloudflare R2: storage of receipt files and photos.",
         "Google Cloud (Vision and Gemini): reading text from receipt images.",
         "Vercel and the backend hosting provider: running the web app and server.",
-        "Amazon Web Services or Hetzner: running the blockchain servers.",
       ],
     },
     {
-      heading: "6. Data stored outside the Philippines",
+      heading: "5. Data stored outside the Philippines",
       paragraphs: [
         "Some of these providers store or process data in other countries. The Company remains responsible for your data and requires these providers to protect it, as the Data Privacy Act requires.",
       ],
     },
     {
-      heading: "7. How long we keep it",
+      heading: "6. How long we keep it",
       paragraphs: [
         "Records are kept while you work with the Company and for as long as tax and accounting laws require for the Company's books and receipts. After that they are deleted or made anonymous. Work saved offline in the mobile app is stored on your phone until it is sent to the server, so keep your phone locked with a PIN or password.",
       ],
     },
     {
-      heading: "8. How we protect it",
+      heading: "7. How we protect it",
       bullets: [
         "Encrypted connections (HTTPS) and password-protected accounts with lockout after repeated failures.",
         "Each role sees only what its work needs. For example, unit costs are hidden from Site Managers and Purchasers.",
-        "Approved expenses are protected against later changes by the blockchain fingerprint and tamper alerts.",
+        "Approved expenses and released payslips cannot be edited, and the activity log cannot be changed.",
       ],
       paragraphs: [
         "If a personal data breach happens, the Company will notify the National Privacy Commission and the people affected, as the law requires.",
       ],
     },
     {
-      heading: "9. Your rights",
+      heading: "8. Your rights",
       paragraphs: [
         "Under the Data Privacy Act you have the right to:",
       ],
@@ -194,7 +186,7 @@ const privacyNotice = {
       ],
     },
     {
-      heading: "10. Changes to this notice",
+      heading: "9. Changes to this notice",
       paragraphs: [
         "If this notice changes, you will be asked to read and accept the new version the next time you sign in.",
       ],
@@ -216,7 +208,7 @@ const highlights = [
     id: "records",
     icon: "records",
     title: "Keep every record honest",
-    text: "Receipts and updates must be true. Approved expenses are fingerprinted on the blockchain, so later changes are detected.",
+    text: "Receipts and updates must be true. Approved expenses cannot be edited afterwards, and every change is recorded.",
   },
   {
     id: "data",

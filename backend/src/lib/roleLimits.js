@@ -17,6 +17,7 @@ const ROLE_LIMIT_DEFAULTS = {
   "Project Manager": 2,
   "Purchaser": 2,
   "Site Manager": 3,
+  "HR & Payroll Officer": 2,
 };
 
 const ROLES = Object.keys(ROLE_LIMIT_DEFAULTS);
@@ -30,6 +31,7 @@ const SLUGS = {
   "Project Manager": "project_manager",
   "Purchaser": "purchaser",
   "Site Manager": "site_manager",
+  "HR & Payroll Officer": "hr_payroll_officer",
 };
 
 const settingKey = (role) => `${SETTING_PREFIX}${SLUGS[role]}`;

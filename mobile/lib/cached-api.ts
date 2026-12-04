@@ -11,6 +11,11 @@ import {
   fetchBomItems,
   fetchCheckinDetail,
   fetchCheckinsToday,
+  fetchCrew,
+  fetchVisitConfig,
+  fetchVisitGrid,
+  fetchProjectDay,
+  fetchVisitsMine,
   fetchMyExpenses,
   fetchMyProjects,
   fetchNotifications,
@@ -30,6 +35,12 @@ export const loadAssignedTickets = (role: "Purchaser" | "Site Manager") =>
   cached(`tickets:${role}`, () => fetchAllAssignedTickets(role));
 export const loadCheckinsToday = () => cached("checkins:today", fetchCheckinsToday);
 export const loadCheckinDetail = (checkinId: string) => cached(`checkin:${checkinId}`, () => fetchCheckinDetail(checkinId));
+// Site visits (A4): the crew per project and the limits are cached so a visit can be filled in with no signal.
+export const loadCrewFor = (projectId: string) => cached(`crew:${projectId}`, () => fetchCrew(projectId));
+export const loadVisitConfig = () => cached("visits:config", fetchVisitConfig);
+export const loadVisitsMine = () => cached("visits:mine", () => fetchVisitsMine());
+export const loadVisitGrid = () => cached("visits:grid", fetchVisitGrid);
+export const loadProjectDay = (projectId: string, day: string) => cached(`visits:project:${projectId}:${day}`, () => fetchProjectDay(projectId, day));
 export const loadActiveProjects = () => cached("projects:active", fetchActiveProjects);
 export const loadMyProjects = () => cached("projects:mine", fetchMyProjects);
 export const loadOpenRequests = () => cached("allocations:open-requests", fetchOpenRequests);

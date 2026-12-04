@@ -50,13 +50,12 @@ recalculation and the variance alert. Idempotency uses the existing UNIQUE
   tracks applied files by filename.
 - Run with `npm run migrate` (`backend/scripts/migrate.js`), not
   `db-tools/run_migration.js`, which records nothing in `schema_migrations`.
-- `blockchainlogs` is append-only (migration 029): only INSERT. Report anchor
-  status lives on `report_events`.
+- The blockchain tables (`blockchainlogs`, `tamper_alerts`) are no longer used by the app (removed in the JJC-R build). They stay in the database for now.
 
 ### D5. Local database in the cloud session
 
 The cloud container has no Docker daemon, so local verification used the
-installed PostgreSQL 16 (database `brickxbrick`, user `brickuser`) instead of
+installed PostgreSQL 16 (database `jjcr`, user `brickuser`) instead of
 the Docker Postgres 14 in `docker-compose.yml`. Neon was never touched. Re-run
 the checkpoints on Docker Postgres 14 on your machine if you want exact parity.
 

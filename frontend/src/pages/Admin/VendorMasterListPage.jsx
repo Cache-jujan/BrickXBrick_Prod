@@ -100,7 +100,7 @@ export function VendorMasterListPage() {
                     <th>{t("vm.col_vendor")}</th>
                     <th>{t("vm.col_tin")}</th>
                     <th>{t("vm.col_permit")}</th>
-                    <th aria-label={t("tamper.actions")} />
+                    <th aria-label={t("common.actions")} />
                   </tr>
                 </thead>
                 <tbody>

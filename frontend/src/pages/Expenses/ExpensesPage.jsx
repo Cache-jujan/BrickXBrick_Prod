@@ -14,12 +14,10 @@ import { Badge } from "../../components/ui/Badge";
 import { Banner } from "../../components/ui/Banner";
 import { Button } from "../../components/ui/Button";
 import { Field } from "../../components/ui/Field";
-import { ExpenseProtection } from "../../components/blockchain/ExpenseProtection";
 import { flagLabel } from "../../utils/plainLanguage";
 import { FlagReviewPanel, SplitSiblings, currentPartOf } from "./FlagReviewPanel";
 import { useLocale } from "../../i18n/LocaleProvider";
 import "./ExpensesPage.css";
-import { verifyExpense } from "../../api/blockchainApi";
 
 // Always two decimals, so amounts line up in a column and centavos on a receipt are never rounded away.
 const PESO = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -114,8 +112,6 @@ export function ExpensesPage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
-  const [verifyResults, setVerifyResults] = useState({});
-  const [verifyingId, setVerifyingId] = useState(null);
 
   async function load() {
     setLoading(true);
@@ -208,21 +204,6 @@ export function ExpensesPage() {
   function closeConfirm() {
     setConfirm(null);
     setReason("");
-  }
-
-  async function handleVerify(expenseId) {
-    setVerifyingId(expenseId);
-    try {
-      const result = await verifyExpense(expenseId);
-      setVerifyResults((prev) => ({ ...prev, [expenseId]: result }));
-    } catch (err) {
-      setVerifyResults((prev) => ({
-        ...prev,
-        [expenseId]: { verified: false, error: extractErrorMessage(err, t("errors.verify_failed")) },
-      }));
-    } finally {
-      setVerifyingId(null);
-    }
   }
 
   async function handleConfirm() {
@@ -402,9 +383,6 @@ export function ExpensesPage() {
                                       {flags.length === 1 ? t("expenses.flags_one") : t("expenses.flags_other", { count: flags.length })}
                                     </Badge>
                                   )}
-                                  {e.status === "Approved" && e.blockchainstatus === "TamperDetected" && (
-                                    <Badge status="Overdue">{t("chain.changed.label")}</Badge>
-                                  )}
                                 </span>
                               </td>
                               {showActions && (
@@ -509,16 +487,6 @@ export function ExpensesPage() {
                                         </>
                                       )}
                                     </div>
-                                  )}
-                                  
-                                  {e.status === "Approved" && (
-                                    <ExpenseProtection
-                                      status={e.blockchainstatus}
-                                      canCheck={user.role === "General Manager"}
-                                      checking={verifyingId === e.expenseid}
-                                      result={verifyResults[e.expenseid]}
-                                      onCheck={() => handleVerify(e.expenseid)}
-                                    />
                                   )}
                                 </td>
                               </tr>

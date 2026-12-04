@@ -14,7 +14,6 @@ import {
 import { createMilestone } from "../../api/milestonesApi";
 import { createTask, completeTask } from "../../api/tasksApi";
 import { listExpenses, approveExpense, rejectExpense } from "../../api/expensesApi";
-import { getProjectBlockchainSummary, verifyExpense } from "../../api/blockchainApi";
 import { getBom } from "../../api/bomApi";
 import { getContract } from "../../api/contractApi";
 import { extractErrorMessage } from "../../api/client";
@@ -31,8 +30,8 @@ import { ProgressBreakdownDialog } from "../../components/milestones/ProgressBre
 import { EditTimelineModal } from "../../components/milestones/EditTimelineModal";
 import { ManagerPicker } from "../../components/projects/ManagerPicker";
 import { BackLink } from "../../components/ui/BackLink";
-import { ExpenseProtection } from "../../components/blockchain/ExpenseProtection";
 import { ProjectActivity } from "../../components/audit/ProjectActivity";
+import { ProjectCrewAttendance } from "../../components/attendance/ProjectCrewAttendance";
 import { useLocale } from "../../i18n/LocaleProvider";
 import { useToast } from "../../components/ui/Toast";
 import "./ProjectDetailPage.css";
@@ -58,7 +57,6 @@ export function ProjectDetailPage() {
   const toast = useToast();
   const fmtLong = (value) => (value ? formatDate(value, LONG_DATE) : t("projects.not_set"));
   const canReview = user.role === "General Manager" || user.role === "Project Manager";
-  const canVerify = user.role === "General Manager"; // matches backend requireRole on /verify/:id
 
   const [project, setProject] = useState(null);
   const [accessDenied, setAccessDenied] = useState(false);
@@ -76,11 +74,6 @@ export function ProjectDetailPage() {
   const [rejectReason, setRejectReason] = useState("");
   const [rejectBusy, setRejectBusy] = useState(false);
 
-  const [chainSummary, setChainSummary] = useState(null);
-  const [chainError, setChainError] = useState("");
-  const [chainLoading, setChainLoading] = useState(true);
-  const [verifyResults, setVerifyResults] = useState({}); // { [expenseId]: result }
-  const [verifyingId, setVerifyingId] = useState(null);
   const [siteManagers, setSiteManagers] = useState([]);
   const [siteManagersError, setSiteManagersError] = useState("");
   const [siteManagerSaving, setSiteManagerSaving] = useState(false);
@@ -223,21 +216,8 @@ export function ProjectDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload per project, not on a language change
   }, [id]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setChainLoading(true);
-    setChainError("");
-    getProjectBlockchainSummary(id)
-      .then((data) => { if (!cancelled) setChainSummary(data); })
-      .catch((err) => { if (!cancelled) setChainError(extractErrorMessage(err, t("errors.load_chain"))); })
-      .finally(() => { if (!cancelled) setChainLoading(false); });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload per project, not on a language change
-  }, [id]);
-
   async function refreshAfterReview() {
     setExpenses(await listExpenses(id));
-    setChainSummary(await getProjectBlockchainSummary(id));
   }
 
   async function handleApprove(expenseId) {
@@ -276,24 +256,6 @@ export function ProjectDetailPage() {
       setActionError(extractErrorMessage(err, t("errors.expense_reject")));
     } finally {
       setRejectBusy(false);
-    }
-  }
-
-  async function handleVerify(expenseId) {
-    setVerifyingId(expenseId);
-    try {
-      const result = await verifyExpense(expenseId);
-      setVerifyResults((prev) => ({ ...prev, [expenseId]: result }));
-      if (!result.verified) {
-        setChainSummary(await getProjectBlockchainSummary(id));
-      }
-    } catch (err) {
-      setVerifyResults((prev) => ({
-        ...prev,
-        [expenseId]: { verified: false, error: extractErrorMessage(err, t("errors.verify_failed")) },
-      }));
-    } finally {
-      setVerifyingId(null);
     }
   }
 
@@ -840,7 +802,6 @@ export function ProjectDetailPage() {
               </thead>
               <tbody>
                 {expenses.map((e) => {
-                  const verifyResult = verifyResults[e.expenseid];
                   const isOpen = openId === e.expenseid;
                   return (
                     <Fragment key={e.expenseid}>
@@ -855,9 +816,6 @@ export function ProjectDetailPage() {
                         <td>
                           <span className="project-detail-badges">
                             <Badge status={e.status} />
-                            {e.status === "Approved" && e.blockchainstatus === "TamperDetected" && (
-                              <Badge status="Overdue">{t("chain.changed.label")}</Badge>
-                            )}
                           </span>
                         </td>
                       </tr>
@@ -899,16 +857,6 @@ export function ProjectDetailPage() {
                                 </div>
                               )
                             )}
-
-                            {canReview && e.status === "Approved" && (
-                              <ExpenseProtection
-                                status={e.blockchainstatus}
-                                canCheck={canVerify}
-                                checking={verifyingId === e.expenseid}
-                                result={verifyResult}
-                                onCheck={() => handleVerify(e.expenseid)}
-                              />
-                            )}
                           </td>
                         </tr>
                       )}
@@ -921,44 +869,10 @@ export function ProjectDetailPage() {
         </Card>
       )}
 
+      {showCheckinsLink && <ProjectCrewAttendance projectId={project.projectid} />}
+
       {canViewTaskDocuments && <ProjectActivity projectId={project.projectid} />}
 
-      <section className="record-protection" aria-labelledby="record-protection-title">
-        <div className="section-head">
-          <h2 id="record-protection-title">{t("nav.record_protection")}</h2>
-          <span className="section-head-note">{t("pd.chain_note")}</span>
-        </div>
-
-          {chainError && <Banner tone="error" title={chainError} />}
-          {!chainError && chainLoading && <p className="dashboard-loading">{t("pd.loading_chain")}</p>}
-          {!chainError && !chainLoading && chainSummary && (
-            chainSummary.logs.length === 0 ? (
-              <Banner tone="empty" title={t("pd.no_chain_title")}>
-                {t("pd.no_chain_body")}
-              </Banner>
-            ) : (
-              <Card className="users-table-card">
-                <div className="table-scroll">
-                  <table className="users-table project-detail-table">
-                    <thead>
-                      <tr><th>{t("pd.tx_hash")}</th><th>{t("pd.block")}</th><th>{t("pd.validators")}</th><th>{t("pd.recorded_col")}</th></tr>
-                    </thead>
-                    <tbody>
-                      {chainSummary.logs.map((log) => (
-                        <tr key={log.txhash}>
-                          <td title={log.txhash}>{log.txhash.slice(0, 20)}…</td>
-                          <td>{log.blocknumber}</td>
-                          <td>{log.validatornodecount}</td>
-                          <td>{formatDate(log.timestamp, DATETIME_OPTIONS)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-            )
-          )}
-      </section>
       {statusDialog && (
         <div className="modal-overlay" role="presentation" onClick={closeStatusDialog}>
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="project-status-title" onClick={(ev) => ev.stopPropagation()}>

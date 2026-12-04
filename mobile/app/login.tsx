@@ -199,7 +199,7 @@ export default function LoginScreen() {
           <Text style={styles.legalText}>{t("account.terms_privacy")}</Text>
         </Pressable>
 
-        <Text style={styles.footer}>© 2026 Brick x Brick</Text>
+        <Text style={styles.footer}>© 2026 JJC-R</Text>
       </View>
     </KeyboardScreen>
   );

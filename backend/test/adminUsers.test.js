@@ -292,6 +292,19 @@ test("creating an account in a full role is refused before any invitation is sen
   assert.ok(!state.calls.some((c) => c.text.startsWith("insert into users")), "nothing saved");
 });
 
+test("an HR & Payroll Officer account can be created, and the HR role has its own limit of 2", async () => {
+  reset();
+  state.activeInRole = { "HR & Payroll Officer": 1 };
+  const ok = await call("POST", "/api/admin/users", { ...NEW_ACCOUNT, role: "HR & Payroll Officer" });
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  reset();
+  state.activeInRole = { "HR & Payroll Officer": 2 };
+  const full = await call("POST", "/api/admin/users", { ...NEW_ACCOUNT, role: "HR & Payroll Officer" });
+  assert.equal(full.status, 409, JSON.stringify(full.body));
+  assert.equal(full.body.code, "role_limit_reached");
+  assert.equal(full.body.limit, 2);
+});
+
 test("a role with room still gets its new account", async () => {
   reset();
   state.activeInRole = { "Project Manager": 1 };
@@ -324,7 +337,7 @@ test("the System Administrator reads and changes the limits; bad numbers and oth
   reset();
   const read = await call("GET", "/api/admin/users/limits");
   assert.equal(read.status, 200);
-  assert.equal(read.body.roles.length, 5);
+  assert.equal(read.body.roles.length, 6);
   const save = await call("PATCH", "/api/admin/users/limits", { limits: { "Project Manager": 4 } });
   assert.equal(save.status, 200, JSON.stringify(save.body));
   assert.ok(state.calls.some((c) => c.text.startsWith("insert into system_settings") && c.params[0] === "max_accounts_project_manager" && c.params[1] === "4"));

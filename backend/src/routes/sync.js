@@ -33,6 +33,8 @@ const { screenOrFlag } = require("../lib/screenExpense");
 const { submitTaskProgress, taskPhotoExists, TaskProgressError } = require("../lib/taskProgress");
 const { submitCheckin, checkinPhotoExists, CheckinError } = require("../lib/dailyCheckin");
 const { flagSuspectExpense } = require("../lib/clockCheck");
+const { submitVisit } = require("../lib/siteVisit");
+const r2 = require("../lib/r2");
 const { text, InputError } = require("../lib/inputRules");
 
 const router = express.Router();
@@ -70,7 +72,20 @@ function stampText(value) {
 }
 
 // One queue, three kinds of items, each owned by one role.
-const ROLE_FOR_TYPE = { expense: "Purchaser", task_update: "Site Manager", daily_checkin: "Site Manager" };
+const ROLE_FOR_TYPE = { expense: "Purchaser", task_update: "Site Manager", daily_checkin: "Site Manager", site_visit: "Site Manager", dispute: "Site Manager" };
+
+// A queued dispute (D2): the same rules as POST /api/disputes. `uuid` is the clientSubmissionId, so a replay returns the
+// dispute already filed and reports synced. A refusal (wrong crew, bad hours, a duplicate) is final: the phone shows why.
+async function syncDispute(user, uuid, data) {
+  const disputes = require("../lib/disputes");
+  try {
+    await withTransaction((client) => disputes.fileDispute(client, user, { ...(data || {}), clientSubmissionId: uuid }));
+  } catch (error) {
+    if (error instanceof InputError) throw new SyncReject("INVALID_FIELDS", error.message);
+    if (error && error.status >= 400 && error.status < 500) throw new SyncReject(error.status === 403 ? "NOT_YOUR_CREW" : error.status === 409 ? "DUPLICATE_DISPUTE" : "INVALID_FIELDS", error.message);
+    throw error;
+  }
+}
 
 async function alreadySynced(uuid) {
   const seen = await query("SELECT action_uuid FROM synced_actions WHERE action_uuid = $1", [uuid]);
@@ -368,8 +383,41 @@ async function syncDailyCheckin(user, uuid, data, stamps = {}) {
   }
 }
 
+// A queued site visit (A3): the check-in and the crew sheet together, by lib/siteVisit.js, the same rules as POST /api/visits.
+// `uuid` is the clientSubmissionId, so a replay returns the stored sheet and reports synced. Photos were uploaded first
+// through POST /api/visits/photo; data carries their keys. Each photo must really be in storage.
+const VISIT_REJECT_CODE = {
+  ...CHECKIN_REJECT_CODE,
+  VISIT_EXISTS: "DUPLICATE_CHECKIN",
+  WORKER_NOT_EMPLOYED: "WORKER_NOT_EMPLOYED",
+  WORKER_NOT_IN_PHOTO: "WORKER_NOT_IN_PHOTO",
+  TOO_MANY_PHOTOS: "TOO_MANY_PHOTOS",
+  HOURS_REQUIRED: "INVALID_FIELDS",
+  WORK_DATE_NOT_ALLOWED: "INVALID_FIELDS",
+};
+async function syncSiteVisit(user, uuid, data, stamps = {}) {
+  try {
+    await submitVisit({
+      user,
+      body: { ...(data || {}), clientSubmissionId: uuid, lastServerSeenAt: stamps.lastServerSeenAt },
+      verifyPhoto: async (key) => {
+        try {
+          return await r2.objectExists(key);
+        } catch (error) {
+          throw new SyncRetry(`could not check the photo: ${error.message}`);
+        }
+      },
+    });
+  } catch (error) {
+    if (error instanceof CheckinError) {
+      throw new SyncReject(VISIT_REJECT_CODE[error.code] || "SERVER_ERROR", error.message);
+    }
+    throw error;
+  }
+}
+
 // POST /api/sync: batch of queued offline actions.
-// Body: { items: [ { uuid, type: "expense" | "task_update" | "daily_checkin", data: {...},
+// Body: { items: [ { uuid, type: "expense" | "task_update" | "daily_checkin" | "site_visit", data: {...},
 //                    capturedAt?, lastServerSeenAt? }, ... ] }
 // capturedAt / lastServerSeenAt (N1): the phone clock and the newest server time it had
 // heard; see lib/clockCheck.js. A daily check-in keeps its own capturedAt inside data.
@@ -415,6 +463,8 @@ router.post("/", async (req, res, next) => {
         const stamps = { capturedAt: stampText(item.capturedAt), lastServerSeenAt: stampText(item.lastServerSeenAt) };
         if (type === "expense") await syncExpense(req.user, uuid, item.data, stamps);
         else if (type === "daily_checkin") await syncDailyCheckin(req.user, uuid, item.data, stamps);
+        else if (type === "site_visit") await syncSiteVisit(req.user, uuid, item.data, stamps);
+        else if (type === "dispute") await syncDispute(req.user, uuid, item.data);
         else await syncTaskUpdate(req.user, uuid, item.data, stamps);
         syncedIds.push(uuid);
       } catch (err) {

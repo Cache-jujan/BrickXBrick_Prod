@@ -1,0 +1,10 @@
+.lc-over { color: var(--color-danger); font-weight: 600; }
+.lc-chart { padding: var(--space-4); }
+.lc-chart-title { font-size: var(--text-md); margin: 0 0 var(--space-3); }
+.lc-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.lc-bar-row { display: grid; grid-template-columns: 6.5rem 1fr 7rem; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }
+.lc-bar-label, .lc-bar-value { font-variant-numeric: tabular-nums; color: var(--color-ink-soft); }
+.lc-bar-value { text-align: right; color: var(--color-ink); }
+.lc-bar-track { background: var(--color-surface-muted); border-radius: var(--radius-sm); height: 0.75rem; overflow: hidden; }
+.lc-bar { display: block; height: 100%; background: var(--color-primary); border-radius: var(--radius-sm); }
+@media (max-width: 720px) { .lc-bar-row { grid-template-columns: 5rem 1fr 6rem; gap: var(--space-2); } }

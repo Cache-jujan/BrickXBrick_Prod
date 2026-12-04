@@ -8,6 +8,7 @@ test("a person shows as username.role", () => {
   assert.equal(roleSlug("Site Manager"), "site-manager");
   assert.equal(orgName("jala", "Site Manager"), "jala.site-manager");
   assert.equal(orgName("chels", "Purchaser"), "chels.purchaser");
+  assert.equal(orgName("ria", "HR & Payroll Officer"), "ria.hr-payroll-officer");
 });
 
 test("usernames are 3-30 letters, numbers or underscores", () => {
