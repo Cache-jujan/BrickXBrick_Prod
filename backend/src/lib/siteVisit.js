@@ -19,6 +19,7 @@ const { notify } = require("./notify");
 const { isClockSuspect } = require("./clockCheck");
 const { getPayrollSettings } = require("./payrollSettings");
 const { stintOn, assignmentOn } = require("./workforce");
+const { queueLateAttendance } = require("./payAdjustments");
 const dailyCheckin = require("./dailyCheckin");
 
 const { CheckinError, manilaParts } = dailyCheckin;
@@ -334,6 +335,7 @@ async function saveVisit(client, user, parsed, deps = {}) {
   // Double-pay guard: a worker's hours that day across every site must not pass the regular day plus the OT cap.
   const limit = Number(settings.payroll_regular_hours) + Number(settings.payroll_ot_cap_hours);
   const flaggedWorkers = [];
+  const savedLines = [];
   for (const l of parsed.lines) {
     let needsHrReview = false;
     let reviewReason = null;
@@ -353,16 +355,20 @@ async function saveVisit(client, user, parsed, deps = {}) {
       }
     }
     const noOtPhoto = parsed.previousDay && l.present && l.photoKeys.length === 0;
-    await client.query(
+    const savedLine = await client.query(
       `INSERT INTO attendance_lines
          (sheetId, workerId, present, regularHours, otHours, lateMinutes, notAssignedHere, noOtPhoto, needsHrReview, reviewReason)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING lineId`,
       [sheetId, l.workerId, l.present, l.regularHours, l.otHours, l.lateMinutes, assignedElsewhere.has(l.workerId), noOtPhoto, needsHrReview, reviewReason]
     );
+    savedLines.push({ lineId: savedLine.rows[0].lineid, workerId: l.workerId, present: l.present, regularHours: l.regularHours, otHours: l.otHours, lateMinutes: l.lateMinutes });
     for (const key of l.photoKeys) {
       await client.query("INSERT INTO attendance_photo_tags (photoId, workerId) VALUES ($1, $2)", [photoIds.get(key), l.workerId]);
     }
   }
+
+  // Attendance that arrives after the pay run for its day was approved waits for the person's next run (R2).
+  await queueLateAttendance(client, { sheetId, projectId: parsed.projectId, workDate: parsed.workDate, visit: parsed.visit }, savedLines);
 
   if (flaggedWorkers.length > 0) {
     const names = flaggedWorkers.map((f) => `${byId.get(f.workerId).fullname} (${byId.get(f.workerId).workercode})`).join(", ");

@@ -37,6 +37,7 @@ const reportRoutes = require("./routes/reports");
 const workforceRoutes = require("./routes/workforce");
 const workforceImportRoutes = require("./routes/workforceImport");
 const payrollSettingsRoutes = require("./routes/payrollSettings");
+const payRunsRoutes = require("./routes/payRuns");
 const notificationRoutes = require("./routes/notifications");
 const allocationRoutes = require("./routes/allocations");
 const purchaseOrderRoutes = require("./routes/purchaseOrders");
@@ -112,6 +113,7 @@ app.use("/api/receipts", receiptRoutes);          // F6 OCR receipt scanning
 app.use("/api/sync", syncRoutes);                 // F10 offline sync
 app.use("/api/reports", reportRoutes);            // F11 financial analytics
 app.use("/api/payroll-settings", payrollSettingsRoutes); // W4 payroll limits, editable
+app.use("/api/pay-runs", payRunsRoutes);          // R2 pay runs: build, approve, release, lock
 app.use("/api/workforce/import", workforceImportRoutes); // W5 one-time masterfile import (before the general workforce router)
 app.use("/api/workforce", workforceRoutes);      // W2 workers: hire, transfer, separate, rates
 

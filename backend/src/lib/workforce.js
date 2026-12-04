@@ -76,13 +76,10 @@ async function crewForProject(client, projectId, date) {
   return r.rows;
 }
 
-// The last day of the newest pay period that was RELEASED for this person, as "YYYY-MM-DD", or null.
-// Payslips do not exist yet (R2 builds them); until that table is there nothing has been released.
-// R2 replaces this body with a query on released payslips, and W2's rate route starts flagging
-// backdated rates without any other change.
-// eslint-disable-next-line no-unused-vars
+// The last day of the newest pay period of this person's that is Approved, Released or Paid, as "YYYY-MM-DD", or null.
+// A rate that starts on or before it is "backdated": the difference is queued for the next run (payAdjustments).
 async function lastReleasedPeriodEnd(client, workerId) {
-  return null;
+  return require("./payAdjustments").lastReleasedPeriodEnd(client, workerId);
 }
 
 module.exports = { rateOn, stintOn, assignmentOn, crewForProject, day, lastReleasedPeriodEnd };

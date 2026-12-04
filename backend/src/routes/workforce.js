@@ -22,6 +22,7 @@ const { httpError } = require("../lib/projectRules");
 const { recordAudit } = require("../lib/audit");
 const { notify } = require("../lib/notify");
 const { lastReleasedPeriodEnd } = require("../lib/workforce");
+const { queueRateBackdate } = require("../lib/payAdjustments");
 const {
   SEPARATION_REASONS, dayInput, pesosToCentavos, centavosToPesos, nameTokens, rateKindFor, dayBefore, chooseRateKind,
 } = require("../lib/workforceRules");
@@ -483,11 +484,13 @@ router.post("/workers/:id/rates", canWrite, wrap(async (req, res) => {
     await addRate(client, req.user, {
       workerId: id, workerCode: w.workercode, centavos, kind, effectiveDate, reason, previous: prev.rows[0]?.dailyratecentavos ?? null,
     });
-    // R2 turns a backdated rate into adjustment lines on the next pay run.
+    // A rate back-dated into a pay period that is already approved or paid: the difference waits for the next run (R2).
     const releasedUntil = await lastReleasedPeriodEnd(client, id);
-    return { kind, backdated: Boolean(releasedUntil && effectiveDate <= releasedUntil), lastReleasedPeriodEnd: releasedUntil };
+    const backdated = Boolean(releasedUntil && effectiveDate <= releasedUntil);
+    const queued = backdated ? await queueRateBackdate(client, { workerId: id, effectiveDate }) : 0;
+    return { kind, backdated, lastReleasedPeriodEnd: releasedUntil, queuedAdjustments: queued };
   });
-  res.status(201).json({ workerId: id, rate: centavosToPesos(centavos), dailyRateCentavos: centavos, rateKind: result.kind, effectiveDate, backdated: result.backdated, lastReleasedPeriodEnd: result.lastReleasedPeriodEnd });
+  res.status(201).json({ workerId: id, rate: centavosToPesos(centavos), dailyRateCentavos: centavos, rateKind: result.kind, effectiveDate, backdated: result.backdated, lastReleasedPeriodEnd: result.lastReleasedPeriodEnd, queuedAdjustments: result.queuedAdjustments });
 }));
 
 module.exports = router;
