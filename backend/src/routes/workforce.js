@@ -151,7 +151,7 @@ router.get("/crew/search", requireRole("Site Manager"), wrap(async (req, res) =>
   if (project.rows[0].sitemanagerid !== req.user.id) throw httpError(403, "You can only search for the crew of a project you are the Site Manager of");
   if (q.length < 2) return res.json({ results: [] });
   const today = await todayManila();
-  const like = `%${q.replace(/[\%_]/g, (c) => `\${c}`)}%`;
+  const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const r = await query(
     `SELECT w.workerId, w.workerCode, w.fullName, w.nickname
        FROM workers w

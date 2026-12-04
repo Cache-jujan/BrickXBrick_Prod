@@ -18,7 +18,7 @@ Update this file at the end of every item and session.
 
 - [x] Session 1: Foundation (B1, B2, B4, B5, W1, W2, W4) - all done on branch session-1, owner to review
 - [x] Session 2: Workforce screens and site attendance backend (W3, W5, A1, A2, A3) - W3, A1, A2, A3 done; W5 finished in session 3 (real sheets), owner to review
-- [ ] Session 3: Phone, attendance review and push (A4, A5, P1, P2)
+- [x] Session 3: Phone, attendance review and push (A4, A5, P1, P2). A4 and A5 DONE; P1 and P2 PARTIAL (device run needed)
 - [ ] Session 4: Money (R1, R2, R3, R4, R5, CA1, CA2, CA3)
 - [ ] Session 5: Disputes, office pay, reports and final pass (D1, D2, D3, O1, O2, X1, X2)
 
@@ -123,3 +123,14 @@ Checked: import preview/commit are HR only (tests: GM, PM, SM, Purchaser, Admin 
 - A4: the bottom bar has one Visits tab and Crew is a segment inside it (a sixth tab does not fit a 360dp screen). Change in components/sm-bottom-bar.tsx if the client prefers a separate tab.
 - P1: push messages carry the notification text to Expo's servers. Texts are the same ones shown in the app; review whether any should avoid amounts or names before turning PUSH_ENABLED on in production.
 - P1: the owner must do the Firebase setup (new project, Android app with package com.jjcr.hr, FCM credentials uploaded to EAS) before the done-when check works.
+
+## Session 3 recheck (2026-12-04)
+- Tests: backend 1132 pass (three full runs in a row), mobile 239 pass, web lint, build and i18n:check clean, second `npm run migrate` prints "nothing to apply" on jjcr_dev and jjcr_fresh.
+- Fixed in the recheck: the W1 "migration runs twice" test re-ran 077 on the live tables and deadlocked with parallel test files (10 workforce route tests failed). It now runs in a throwaway schema.
+- UI skills: impeccable detector on Attendance and the Workforce screens: no findings. A4, A5 and P2 were not clicked through in a browser or on a device (sign-in needs Supabase; no emulator here). Owner to look at them.
+- Security review (access per role, PM scoping, no money for the Site Manager, uploads, money math):
+  - Fixed (Medium): crew search escaped LIKE wildcards into the literal text `${c}`, so `%` and `_` were not neutral. Now escaped properly, with tests for `%`, `_` and a mid-word `%`.
+  - Checked OK: /api/visits/grid and project routes limited to PM/GM/HR with PM scoped to own projects; review is PM only; crew search is the project's own Site Manager only, names only; push-token routes only touch the caller's tokens and validate the token format; siteVisit.js reads no rates; visit photos go through fileSafety; no float money anywhere in this session.
+  - Left for later (Low): push text goes to Expo's servers (see the P1 note above); the push sender is a single in-process timer (fine for one server, revisit if scaled to several).
+- Defaults to confirm: Crew is a segment inside the Visits tab (not a sixth bottom tab); the manager Approvals and Disputes tabs are empty states with extension points in lib/manager-routes.js.
+- Owner before session 4: run the A4/A5/P1/P2 manual tests above; Firebase + EAS dev build; set PUSH_ENABLED=true (optional EXPO_ACCESS_TOKEN); `npm install` in mobile (expo-notifications and expo-camera are in package.json but node_modules here is incomplete); review the session-3 branch.
