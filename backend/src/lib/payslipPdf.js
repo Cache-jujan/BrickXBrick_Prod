@@ -55,8 +55,13 @@ function periodText(start, end) {
   return sy === ey ? `${first} - ${last}, ${ey}` : `${first}, ${sy} - ${MONTHS[em - 1]} ${ed}, ${ey}`;
 }
 
-/** The site of a person on this run: the project with the most pay on their slip (ties: by name), else "No site". */
+/**
+ * The one site a person is on in this run's papers: the site of their assignment at the end of the pay period (or, when they have
+ * left, their last assignment), set by loadRunData as slip.site. A worker split over two sites is on one sheet only, with the full net.
+ * Slips built without it (pure tests) fall back to the project with the most pay on the slip (ties: by name), else "No site".
+ */
 function siteOf(slip) {
+  if (slip.site) return slip.site;
   const totals = new Map();
   for (const l of slip.lines) {
     if (!l.projectId || !["regular", "ot", "weekly"].includes(l.kind)) continue;
@@ -240,6 +245,18 @@ function cashSummaryDoc(data) {
   };
 }
 
+/**
+ * The papers must add up to the run: the received sheets of all sites and the cash summary each total the run's net pay.
+ * Anyone left off a sheet (no site, or a net at or below 0 that is not in an envelope) shows up as a difference.
+ */
+function receivedCheck(data) {
+  const runNet = data.slips.reduce((s, x) => s + x.netCentavos, 0);
+  const siteIds = [...new Set(data.slips.map((s) => siteOf(s).projectId).filter(Boolean))];
+  const sheets = siteIds.reduce((s, id) => s + receivedRows(data, id).reduce((t, x) => t + x.slip.netCentavos, 0), 0);
+  const cash = cashSummary(data).reduce((s, x) => s + x.totalCentavos, 0);
+  return { ok: sheets === runNet && cash === runNet, runNetCentavos: runNet, sheetsCentavos: sheets, cashCentavos: cash };
+}
+
 // ---------- reading a run ----------
 
 /** A released run as the builders want it. `client` is the pool or a transaction client. */
@@ -270,6 +287,16 @@ async function loadRunData(client, runId) {
   const linesBy = new Map();
   for (const l of lines) { if (!linesBy.has(l.payslipid)) linesBy.set(l.payslipid, []); linesBy.get(l.payslipid).push(l); }
 
+  // One site per person: the assignment in force on the last day of the period, else the latest one that began before it.
+  const siteRows = (await client.query(
+    `SELECT DISTINCT ON (a.workerId) a.workerId, a.projectId, p.name
+       FROM worker_assignments a JOIN projects p ON p.projectId = a.projectId
+      WHERE a.workerId = ANY($1::uuid[]) AND a.fromDate <= $2::date
+      ORDER BY a.workerId, (a.toDate IS NULL OR a.toDate >= $2::date) DESC, a.fromDate DESC, a.assignmentId`,
+    [slips.map((s) => s.workerid), run.enddate]
+  )).rows;
+  const siteBy = new Map(siteRows.map((r) => [r.workerid, { projectId: r.projectid, name: r.name }]));
+
   const out = slips.map((s) => {
     const mine = ratesBy.get(s.workerid) || [];
     const ls = (linesBy.get(s.payslipid) || []).map((l) => {
@@ -281,6 +308,7 @@ async function loadRunData(client, runId) {
       payslipId: s.payslipid, worker: { workerId: s.workerid, code: s.workercode, fullName: s.fullname, position: s.position },
       caBalanceAfterCentavos: s.cabalanceaftercentavos === null ? null : Number(s.cabalanceaftercentavos),
       grossCentavos: Number(s.grosscentavos), deductionsCentavos: Number(s.deductionscentavos), netCentavos: Number(s.netcentavos), lines: ls,
+      site: siteBy.get(s.workerid) || { projectId: null, name: "No site" },
       sites: [...new Set(ls.filter((l) => l.projectName && ["regular", "ot", "weekly"].includes(l.kind)).map((l) => l.projectName))],
     };
     return slip;
@@ -289,6 +317,6 @@ async function loadRunData(client, runId) {
 }
 
 module.exports = {
-  COMPANY, DENOMINATIONS, splitDenominations, denominationTotal, siteOf, cashSummary, receivedRows, periodText, amount, php,
+  COMPANY, DENOMINATIONS, splitDenominations, denominationTotal, siteOf, cashSummary, receivedRows, receivedCheck, periodText, amount, php,
   payslipsDoc, workerPayslipDoc, receivedSheetDoc, cashSummaryDoc, loadRunData, renderPdf,
 };

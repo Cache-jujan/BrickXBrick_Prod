@@ -345,6 +345,9 @@ export function PayRunDetailPage() {
       {error && <Banner tone="error" title={error} />}
       {run.status === "Returned" && run.returnComment && <Banner tone="warning" title={t("pr.returned_note", { comment: run.returnComment })} />}
       {isPm && <p className="pr-note">{t("pr.pm_note")}</p>}
+      {data.receivedCheck && !data.receivedCheck.ok && (
+        <Banner tone="warning" title={t("pr.received_mismatch", { net: peso(data.receivedCheck.runNet), sheets: peso(data.receivedCheck.sheets), cash: peso(data.receivedCheck.cash) })} />
+      )}
 
       {warnings.length > 0 && (
         <section className="pr-warnings" aria-labelledby="pr-warn-title">

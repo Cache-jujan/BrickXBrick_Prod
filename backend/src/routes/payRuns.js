@@ -164,6 +164,7 @@ async function runDetail(client, id, user) {
   // Warnings help HR and the GM; a Project Manager does not need them. Closed runs have nothing left to fix.
   // Sites that have a received sheet to print (a Released or Paid run): the site is where a person has most of their pay.
   let receivedSites = [];
+  let receivedCheck = null;
   if (!mine && ["Released", "Paid"].includes(run.status)) {
     const printable = await pdfs.loadRunData(client, id);
     const seen = new Map();
@@ -173,10 +174,12 @@ async function runDetail(client, id, user) {
       if (site.projectId && !seen.has(site.projectId)) seen.set(site.projectId, { projectId: site.projectId, name: site.name });
     }
     receivedSites = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const c = pdfs.receivedCheck(printable);
+    receivedCheck = { ok: c.ok, runNet: money(c.runNetCentavos), sheets: money(c.sheetsCentavos), cash: money(c.cashCentavos) };
   }
   let warnings = [];
   if (!mine && ["Draft", "Returned", "Submitted", "Approved"].includes(run.status)) warnings = (await planRun(client, id)).warnings;
-  return { run: head, totals: totalsOut, payslips: out, warnings, receivedSites };
+  return { run: head, totals: totalsOut, payslips: out, warnings, receivedSites, receivedCheck };
 }
 
 router.get("/", requireRole(HR, GM, PM), wrap(async (req, res) => {

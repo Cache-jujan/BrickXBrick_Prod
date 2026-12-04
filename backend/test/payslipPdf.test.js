@@ -128,6 +128,32 @@ test("the received sheet lists one site, names and nets with a signature column 
   assert.equal(pdf.receivedSheetDoc(data, "other-site"), null);
 });
 
+test("a split worker is on one received sheet and one cash summary row only, with the full net; the papers add up to the run", () => {
+  const data = runFromFixture(8);
+  // (a fixture row with a negative net has no envelope: it would be a difference, which is the point of the check)
+  const negative = data.slips.filter((s) => s.netCentavos <= 0);
+  assert.equal(pdf.receivedCheck({ ...data, slips: data.slips.map((s, i) => ({ ...s, site: { projectId: i % 2 ? "site-b" : "site-a", name: "x" } })) }).ok, negative.length === 0);
+  data.slips = data.slips.filter((s) => s.netCentavos > 0);
+  // worker 0 is on site A by assignment, but also has pay lines (and a slip total) from site B
+  const split = data.slips[0];
+  split.site = { projectId: "site-a", name: "Site A" };
+  split.lines.push({ ...split.lines[0], projectId: "site-b", projectName: "Site B", amountCentavos: split.lines[0].amountCentavos });
+  for (const s of data.slips.slice(1)) s.site = { projectId: s.sites[0] === "Site A" ? "site-a" : "site-b", name: s.sites[0] };
+  const onSheets = ["site-a", "site-b"].filter((id) => pdf.receivedRows(data, id).some((x) => x.slip.worker.workerId === split.worker.workerId));
+  assert.deepEqual(onSheets, ["site-a"]);
+  assert.ok(pdf.receivedRows(data, "site-a").find((x) => x.slip.worker.workerId === split.worker.workerId).slip.netCentavos === split.netCentavos, "the full net");
+  const check = pdf.receivedCheck(data);
+  assert.equal(check.ok, true);
+  const net = data.slips.reduce((s, x) => s + x.netCentavos, 0);
+  assert.deepEqual([check.runNetCentavos, check.sheetsCentavos, check.cashCentavos], [net, net, net]);
+  assert.equal(pdf.cashSummary(data).reduce((n, x) => n + x.workers, 0), data.slips.filter((s) => s.netCentavos > 0).length, "each person once");
+  // a worker with no site is on no sheet: the check fails
+  data.slips[1].site = { projectId: null, name: "No site" };
+  const broken = pdf.receivedCheck(data);
+  assert.equal(broken.ok, false);
+  assert.equal(broken.runNetCentavos - broken.sheetsCentavos, data.slips[1].netCentavos);
+});
+
 test("real PDFs are produced for a fixture run: payslips (several pages), one payslip, received sheet, cash summary", async () => {
   const data = runFromFixture(9); // 9 payslips = 3 pages of four
   const files = [

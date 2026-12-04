@@ -469,6 +469,18 @@ run("the printed papers: only for a released run, HR and GM (a PM only for their
     assert.equal(r.body.subarray(0, 5).toString(), "%PDF-");
   }
   assert.equal((await raw(`/${runId}/received/${f.pB}.pdf`)).status, 404, "no one is paid on that site");
+  // Worker Split has pay at both sites but is assigned to project A: A's sheet only, with the full net; the papers add up to the run.
+  const detail = (await call("GET", `/${runId}`)).body;
+  assert.deepEqual(detail.receivedSites.map((s) => s.projectId), [f.pA]);
+  assert.equal(detail.receivedCheck.ok, true);
+  assert.equal(detail.receivedCheck.runNet, detail.totals.net);
+  assert.equal(detail.receivedCheck.sheets, detail.totals.net);
+  assert.equal(detail.receivedCheck.cash, detail.totals.net);
+  const data = await require("../src/lib/payslipPdf").loadRunData(db, runId);
+  const split = data.slips.find((s) => s.worker.workerId === f.w5);
+  assert.equal(split.site.projectId, f.pA);
+  assert.ok(split.lines.some((l) => l.projectId === f.pB), "it does have pay lines on project B");
+  assert.equal(require("../src/lib/payslipPdf").receivedRows(data, f.pB).length, 0, "and is not on project B's sheet");
   assert.ok((await db.query("SELECT 1 FROM audit_events WHERE entityId = $1 AND action = 'pay_run_pdf_printed'", [runId])).rowCount >= 4);
   as(f.gm, "General Manager");
   assert.equal((await raw(`/${runId}/cash-summary.pdf`)).status, 200);
