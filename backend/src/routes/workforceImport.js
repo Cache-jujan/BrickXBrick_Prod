@@ -10,7 +10,8 @@ const { requireRole } = require("../middleware/requireRole");
 const { InputError, text, uuid } = require("../lib/inputRules");
 const { httpError } = require("../lib/projectRules");
 const { parseMasterfileWorkbook, MAX_ROWS } = require("../lib/masterfileImport");
-const { dayInput, pesosToCentavos, nameTokens } = require("../lib/workforceRules");
+const workforceRules = require("../lib/workforceRules");
+const { dayInput, pesosToCentavos, nameTokens } = workforceRules;
 const workforce = require("./workforce");
 
 const HR = "HR & Payroll Officer";
@@ -91,13 +92,14 @@ router.post("/preview", (req, res, next) => {
       if (firstCounts.get(firstWord(w.name)) > 1) flags.push("same_first_name");
       if ((similar.get(i) || []).length > 0) flags.push("similar_existing");
       const rate = w.weeklyAllowance !== undefined ? w.weeklyAllowance : w.dailyRate;
-      if (!rate) flags.push("missing_rate");
+      if (w.flatWeekly) flags.push("flat_weekly"); // flat weekly pay: HR types the weekly amount by hand
+      else if (!rate) flags.push("missing_rate");
       let projectId = null;
       if (w.site) {
         const hit = projects.byName.get(w.site.trim().toLowerCase());
         if (hit) projectId = hit.projectId; else flags.push("unknown_site");
       }
-      return { ...w, rate: rate || null, projectId, flags, similarExisting: similar.get(i) || [] };
+      return { ...w, rate: rate || null, rateKind: w.flatWeekly ? "flat_weekly" : undefined, projectId, flags, similarExisting: similar.get(i) || [] };
     });
     res.json({ sheets: parsed.sheets, rows, projects: projects.list, maxRows: MAX_ROWS });
   } catch (err) {
@@ -119,6 +121,11 @@ function readRow(row, today) {
     position: text(row.position, { field: "position", label: "Position", max: 80 }),
     startDate: dayInput(row.startDate, { field: "startDate", label: "Start date", required: false }) || today,
     centavos: pesosToCentavos(row.rate),
+    rateKind: (() => {
+      const kind = workforceRules.chooseRateKind(payGroup, row.rateKind);
+      if (!kind) throw new InputError("Rate kind must be daily or flat_weekly", "rateKind");
+      return kind;
+    })(),
     projectId: uuid(row.projectId, { field: "projectId", label: "Site", required: false }),
   };
 }

@@ -69,7 +69,7 @@ export function MasterfileImportPage() {
     try {
       const body = rows.map((r) => ({
         name: r.name, nickname: r.nickname || undefined, position: r.position || undefined, payGroup: r.payGroup,
-        projectId: r.projectId || undefined, rate: String(r.rate).trim(), startDate: r.startDate, allowDuplicate: r.allowDuplicate || undefined,
+        projectId: r.projectId || undefined, rate: String(r.rate).trim(), rateKind: r.rateKind || undefined, startDate: r.startDate, allowDuplicate: r.allowDuplicate || undefined,
       }));
       setResult(await commitMasterfile(body));
       setStage("done");
