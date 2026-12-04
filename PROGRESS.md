@@ -27,7 +27,7 @@ Update this file at the end of every item and session.
 - [x] Session 2: Workforce screens and site attendance backend (W3, W5, A1, A2, A3) - W3, A1, A2, A3 done; W5 finished in session 3 (real sheets), owner to review
 - [x] Session 3: Phone, attendance review and push (A4, A5, P1, P2). A4 and A5 DONE; P1 and P2 PARTIAL (device run needed)
 - [x] Session 4: Money (R1, R2, R3, R4, R5, CA1, CA2, CA3) - all built on branch session-4; screens and phone not clicked through (see the recheck), owner to review
-- [ ] Session 5: Disputes, office pay, reports and final pass (D1, D2, D3, O1, O2, X1, X2)
+- [x] Session 5: Disputes, office pay, reports and final pass (D1, D2, D3, O1, O2, X1, X2) - all built on branch session-5; screens and phone not clicked through (see the session 5 recheck), owner to review
 
 Skipped in the 5-session build: B3 (fresh baseline schema). Not a coding item: R6 (three weekly runs compared with the Excel, done by people before the Excel stops).
 
@@ -190,3 +190,10 @@ X2 final review (sessions 1-5, details in docs/plans/X2.md). No High findings; n
   - Left (Low): a request screen on the phone needs a connection (not queued), by design: approval needs a live answer.
 - BLOCKED-INPUT: none new. The tracker tab for opening balances is not in inputs/ (owner types them on the Opening balances tab).
 - Owner before session 5: run the manual tests of R3, R4, R5, CA2, CA3 in the Items table (web and phone); `npm install` in mobile if not done; confirm the defaults below.
+
+## Session 5 recheck (2026-12-04)
+
+- Tests: backend 1260 pass (local database jjcr_dev), mobile 254 pass, web lint, build and `npm run i18n:check` clean. `npm run migrate` twice on the local database: second run "nothing to apply" (090 re-checked).
+- Done-when lists, with evidence: D1 (disputes.test.js 10 tests: transitions, roles, one adjustment, release closes); D2 (mobile queue/routing tests, web build; screens not run); D3 (disputeSweep.test.js 6 tests); O1 (officeAttendance.test.js 15 tests); O2 (semiMonthlyPay.test.js: 35 office/OJT fixture rows net = sheet net, 26 immersion rows; 1 office row and 2 immersion rows are sheet errors, listed as client questions); X1 (laborCost.test.js: project labor equals its released payslip lines, split day, drafts excluded, PM scoping); X2 (docs/plans/X2.md, docs/e2e-week.md).
+- UI skills: impeccable detector on the D2, O1, X1 web screens and the changed Pay runs toolbar: no findings (regex rules only; the running-page rules did not run). The screens reuse the existing components and tokens; no redesign. Mobile D2 screens type-check (the remaining `tsc` errors are in old files: tabs/manager layouts, login, terms, keyboard-avoider, screen).
+- Security review of the session 5 diff (access, PM scoping, SM money, uploads, float math, SQL interpolation, secrets, dependencies): no blocking items. Open items are the X2 Medium/Low list above.
