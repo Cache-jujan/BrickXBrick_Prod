@@ -16,6 +16,7 @@ function useShow() {
   return (s, value) => {
     if (s.key === "ca_day") return t(`payrollSettings.day.${value}`);
     if (s.key === "pay_run_requires_pm_ack") return t(`payrollSettings.ack.${value}`);
+    if (["ca_deduct_ojt", "ca_deduct_immersion", "office_leave_paid"].includes(s.key)) return t(`payrollSettings.onoff.${value}`);
     return String(value);
   };
 }

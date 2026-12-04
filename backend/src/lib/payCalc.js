@@ -1,7 +1,7 @@
 // payCalc.js: the pay calculation (R1). Pure: no database, no clock. All money is integer centavos.
 //
 //   daily:             regular = H x D / 8      OT = OT x D / 8 x multiplier      late = L x D / 480
-//   weekly_allowance:  A / 6 per day rendered   OT at A / 48 an hour              (no late)
+//   weekly_allowance:  A / 6 per day rendered (a part day in proportion to 8 hours)   OT at A / 48 an hour   (no late)
 //   flat_weekly:       the week's amount once per Monday-Sunday week, no hours, no OT, no late
 //
 // Hours and minutes are read as hundredths, so no floating point touches money. Every line is an exact fraction
@@ -65,8 +65,12 @@ function computeSlip({ payGroup = "site", days = [], allowances = [], adjustment
       flatPaidWeeks.add(wk);
       add({ kind: "weekly", label: "Weekly pay", qty: 1, unit: "week", rateCentavos: rate, amountCentavos: rate, ...where });
     } else if (kind === "weekly_allowance") {
-      // Immersion: the allowance is for a 6-day week. A day counts when regular hours were rendered.
-      if (reg > 0) add({ kind: "regular", label: "Days rendered", qty: 1, unit: "day", rateCentavos: roundDiv(rate, 6), amountCentavos: roundDiv(rate, 6), ...where });
+      // Immersion: the allowance is for a 6-day week. A day of 8 hours or more counts as a whole day (allowance / 6); a shorter
+      // day counts in proportion (4 hours = half a day), which is how the sheet counts 3.5 days.
+      if (reg > 0) {
+        const part = Math.min(reg, 800); // hundredths of an hour, a day is 8 hours
+        add({ kind: "regular", label: "Days rendered", qty: part / 800, unit: "day", rateCentavos: roundDiv(rate, 6), amountCentavos: roundDiv(rate * part, 6 * 800), ...where });
+      }
       if (ot > 0) add({ kind: "ot", label: "Overtime", qty: ot / 100, unit: "hour", rateCentavos: roundDiv(rate, 48), amountCentavos: roundDiv(ot * rate * multiplier, 48 * 100 * 100), ...where });
     } else if (kind === "daily") {
       if (reg > 0) add({ kind: "regular", label: "Regular hours", qty: reg / 100, unit: "hour", rateCentavos: roundDiv(rate, 8), amountCentavos: roundDiv(reg * rate, 8 * 100), ...where });

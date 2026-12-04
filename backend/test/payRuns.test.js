@@ -121,7 +121,7 @@ run("the week and pay groups: Monday to Saturday, a Sunday goes to the next peri
   assert.deepEqual(periodFor("site", "2026-03-04"), { startDate: "2026-03-02", endDate: "2026-03-07", payday: "2026-03-07" });
   assert.equal(periodFor("site", "2026-03-08").startDate, "2026-03-09");
   as(f.hr, "HR & Payroll Officer");
-  assert.equal((await call("POST", "/build", { payGroup: "office", periodStart: "2026-03-02" })).status, 400);
+  assert.equal((await call("POST", "/build", { payGroup: "nonsense", periodStart: "2026-03-02" })).status, 400);
   assert.equal((await call("POST", "/build", { payGroup: "site", periodStart: "nope" })).status, 400);
 });
 

@@ -9,8 +9,8 @@ const lib = require("../src/lib/payrollSettings");
 test("every key has the default and range the plan names", () => {
   const d = Object.fromEntries(lib.DEFINITIONS.map((x) => [x.key, x]));
   assert.deepEqual(Object.keys(d).sort(), [
-    "attendance_clock_gap_minutes", "attendance_photo_limit", "ca_day", "ca_net_floor_pesos", "dispute_age_days",
-    "office_paydays", "pay_run_requires_pm_ack", "payroll_ot_cap_hours", "payroll_ot_multiplier", "payroll_regular_hours",
+    "attendance_clock_gap_minutes", "attendance_photo_limit", "ca_day", "ca_deduct_immersion", "ca_deduct_ojt", "ca_net_floor_pesos", "dispute_age_days",
+    "office_leave_paid", "office_paydays", "pay_run_requires_pm_ack", "payroll_ot_cap_hours", "payroll_ot_multiplier", "payroll_regular_hours",
   ]);
   assert.deepEqual([d.payroll_regular_hours.default, d.payroll_regular_hours.min, d.payroll_regular_hours.max], [8, 1, 12]);
   assert.deepEqual([d.payroll_ot_cap_hours.default, d.payroll_ot_cap_hours.min, d.payroll_ot_cap_hours.max], [4, 0, 8]);
@@ -22,6 +22,8 @@ test("every key has the default and range the plan names", () => {
   assert.equal(d.office_paydays.default, "15,last");
   assert.equal(d.dispute_age_days.default, 3);
   assert.equal(d.pay_run_requires_pm_ack.default, "warn");
+  // O2: cash advances are taken from OJT and immersion pay only when switched on; paid leave is off.
+  assert.deepEqual([d.ca_deduct_ojt.default, d.ca_deduct_immersion.default, d.office_leave_paid.default], ["off", "off", "off"]);
 });
 
 test("out-of-range and malformed values are refused, every problem listed", () => {
@@ -102,7 +104,7 @@ run("read: defaults when nothing is stored; the page gets definitions with units
   assert.equal(r.status, 200);
   const cap = r.body.settings.find((s) => s.key === "payroll_ot_cap_hours");
   assert.deepEqual([cap.value, cap.default, cap.min, cap.max, cap.unit, cap.group], [4, 4, 0, 8, "hours", "overtime"]);
-  assert.equal(r.body.settings.length, 10);
+  assert.equal(r.body.settings.length, 13);
 });
 
 run("changing the OT cap changes getPayrollSettings() and writes one audit row with before and after", async () => {

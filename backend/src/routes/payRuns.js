@@ -276,7 +276,7 @@ router.get("/:id/cash-summary.pdf", requireRole(HR, GM), wrap(async (req, res) =
 
 router.post("/build", requireRole(HR), wrap(async (req, res) => {
   const payGroup = text(req.body?.payGroup, { field: "payGroup", label: "Pay group", max: 20, required: true });
-  if (!GROUPS_BUILT.includes(payGroup)) throw httpError(400, "Pay runs for this pay group are not available yet. Site and immersion runs are weekly.");
+  if (!GROUPS_BUILT.includes(payGroup)) throw httpError(400, "Pay runs are not available for that pay group.");
   const periodStart = dayInput(req.body?.periodStart, { field: "periodStart", label: "Period start" });
   const runId = await withTransaction(async (client) => {
     const period = await ensurePeriod(client, payGroup, periodStart);

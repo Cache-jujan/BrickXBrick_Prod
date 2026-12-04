@@ -14,7 +14,8 @@ const { getPayrollSettings } = require("./payrollSettings");
 const { httpError } = require("./projectRules");
 const cashAdvances = require("./cashAdvances");
 
-const GROUPS_BUILT = ["site", "immersion"]; // office and OJT are semi-monthly: built with the office pay (session 5)
+const SEMI_MONTHLY = ["office", "ojt"]; // 1st-15th and 16th-last day, from the office attendance (office_days)
+const GROUPS_BUILT = ["site", "immersion", ...SEMI_MONTHLY];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function addDays(day, n) {
@@ -23,10 +24,30 @@ function addDays(day, n) {
   return d.toISOString().slice(0, 10);
 }
 
-/** { startDate, endDate, payday } of the weekly period of a day: Monday to Saturday, paid on the Saturday. */
-function periodFor(group, date) {
-  if (!GROUPS_BUILT.includes(group)) throw httpError(400, "Pay runs for this pay group are not available yet. Site and immersion runs are weekly.");
+/**
+ * The semi-monthly period of a day (1st-15th or 16th-last) and its payday. The payday comes from the setting office_paydays
+ * ("15,last"): the first entry inside the period; a payday on a Sunday is paid the Saturday before (an unconfirmed default).
+ */
+function semiMonthlyPeriod(date, paydaysSetting = "15,last") {
+  const [y, m, d] = date.split("-").map(Number);
+  const pad = (n) => String(n).padStart(2, "0");
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const first = d <= 15;
+  const startDate = `${y}-${pad(m)}-${first ? "01" : "16"}`;
+  const endDate = `${y}-${pad(m)}-${pad(first ? 15 : lastDay)}`;
+  const candidates = String(paydaysSetting).split(",").map((s) => s.trim()).filter(Boolean)
+    .map((s) => (s === "last" ? lastDay : Math.min(Number(s), lastDay))).filter((n) => Number.isInteger(n) && n >= 1)
+    .map((n) => `${y}-${pad(m)}-${pad(n)}`).filter((day) => day >= startDate && day <= endDate).sort();
+  let payday = candidates[0] || endDate;
+  if (new Date(`${payday}T00:00:00Z`).getUTCDay() === 0) payday = addDays(payday, -1);
+  return { startDate, endDate, payday };
+}
+
+/** { startDate, endDate, payday } of the period of a day. Weekly groups: Monday to Saturday, paid on the Saturday. Office and OJT: semi-monthly. */
+function periodFor(group, date, settings = {}) {
+  if (!GROUPS_BUILT.includes(group)) throw httpError(400, "Pay runs are not available for that pay group.");
   if (!DAY.test(String(date)) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) throw httpError(400, "The date must be a day (YYYY-MM-DD).");
+  if (SEMI_MONTHLY.includes(group)) return semiMonthlyPeriod(date, settings.office_paydays);
   const dow = new Date(`${date}T00:00:00Z`).getUTCDay(); // 0 Sunday
   const startDate = dow === 0 ? addDays(date, 1) : addDays(date, 1 - dow);
   const endDate = addDays(startDate, 5);
@@ -34,7 +55,7 @@ function periodFor(group, date) {
 }
 
 async function ensurePeriod(client, group, date) {
-  const p = periodFor(group, date);
+  const p = periodFor(group, date, await getPayrollSettings(client));
   await client.query(
     `INSERT INTO pay_periods (payGroup, startDate, endDate, payday) VALUES ($1, $2, $3, $4)
      ON CONFLICT (payGroup, startDate) WHERE finalWorkerId IS NULL DO NOTHING`,
@@ -103,14 +124,17 @@ async function planRun(client, runId) {
   const workerIds = cand.rows.map((r) => r.workerid).filter((w) => !inFinal.has(w));
   if (workerIds.length === 0) return { run, slips: [], warnings: [] };
 
-  const caBy = await cashAdvances.balances(client, workerIds);
+  const isSemi = SEMI_MONTHLY.includes(group);
+  // Cash advance installments are taken from site and office pay always, and from OJT and immersion pay only when the setting is on.
+  const caOn = group === "ojt" ? settings.ca_deduct_ojt === "on" : group === "immersion" ? settings.ca_deduct_immersion === "on" : true;
+  const caBy = caOn ? await cashAdvances.balances(client, workerIds) : new Map();
   const caFloor = Number(settings.ca_net_floor_pesos || 0) * 100;
-  const [people, stintRows, rateRows, assignRows, lineRows, pendingRows, manualRows] = await Promise.all([
+  const [people, stintRows, rateRows, assignRows, lineRows, pendingRows, manualRows, officeRows] = await Promise.all([
     client.query("SELECT workerId, workerCode, fullName FROM workers WHERE workerId = ANY($1::uuid[])", [workerIds]),
     client.query("SELECT workerId, payGroup, startDate::text AS startdate, endDate::text AS enddate FROM employment_stints WHERE workerId = ANY($1::uuid[]) ORDER BY startDate", [workerIds]),
     client.query("SELECT workerId, rateId, rateKind, dailyRateCentavos, effectiveDate::text AS effectivedate FROM worker_rates WHERE workerId = ANY($1::uuid[]) ORDER BY effectiveDate", [workerIds]),
     client.query("SELECT workerId, projectId, fromDate::text AS fromdate, toDate::text AS todate FROM worker_assignments WHERE workerId = ANY($1::uuid[]) ORDER BY fromDate", [workerIds]),
-    client.query(
+    isSemi ? { rows: [] } : client.query(
       `SELECT l.lineId, l.workerId, s.sheetId, s.projectId, pr.name AS projectName, s.workDate::text AS workdate, s.visit, s.submittedAt,
               l.regularHours::text AS regularhours, l.otHours::text AS othours, l.lateMinutes, l.needsHrReview, l.reviewReason,
               rv.decision
@@ -135,10 +159,16 @@ async function planRun(client, runId) {
         WHERE ps.runId = $1 AND pl.sourceType = 'manual' ORDER BY pl.lineId`,
       [runId]
     ),
+    // Office and OJT: the computed days of the office attendance (O1), not site visits.
+    isSemi ? client.query(
+      `SELECT workerId, workDate::text AS workdate, regularHours::text AS regularhours, otHours::text AS othours, lateMinutes, status
+         FROM office_days WHERE workerId = ANY($1::uuid[]) AND workDate BETWEEN $2::date AND $3::date ORDER BY workDate`,
+      [workerIds, start, end]
+    ) : { rows: [] },
   ]);
   const by = (rows) => { const m = new Map(); for (const r of rows) { if (!m.has(r.workerid)) m.set(r.workerid, []); m.get(r.workerid).push(r); } return m; };
   const stintsBy = by(stintRows.rows); const ratesBy = by(rateRows.rows); const assignBy = by(assignRows.rows);
-  const linesBy = by(lineRows.rows); const pendingBy = by(pendingRows.rows); const manualBy = by(manualRows.rows);
+  const linesBy = by(lineRows.rows); const pendingBy = by(pendingRows.rows); const manualBy = by(manualRows.rows); const officeBy = by(officeRows.rows);
 
   const warnings = new Map();
   const warn = (code, item) => { if (!warnings.has(code)) warnings.set(code, []); warnings.get(code).push(item); };
@@ -175,6 +205,21 @@ async function planRun(client, runId) {
         ot.set(key, cur);
       }
     }
+    // Office and OJT: one line per computed office day. Present = its hours, late minutes and overtime; Leave is paid as a
+    // regular day only when the setting says so; Absent and days with no record earn nothing.
+    for (const od of officeBy.get(id) || []) {
+      const st = stintAt(stints, od.workdate);
+      if (!st || st.paygroup !== group) continue;
+      const rate = rateAt(rates, od.workdate);
+      if (!rate || rate.ratekind !== "daily") { missingRate = true; continue; }
+      if (od.status === "Incomplete") warn("office_incomplete", { ...who, workDate: od.workdate });
+      if (od.status === "Absent") continue;
+      if (od.status === "Leave") {
+        if (settings.office_leave_paid === "on") days.push({ date: od.workdate, projectId: null, regularHours: String(settings.payroll_regular_hours), rateCentavos: Number(rate.dailyratecentavos), rateKind: "daily", sourceIds: [] });
+        continue;
+      }
+      days.push({ date: od.workdate, projectId: null, regularHours: od.regularhours, otHours: od.othours, lateMinutes: od.lateminutes || 0, rateCentavos: Number(rate.dailyratecentavos), rateKind: "daily", sourceIds: [] });
+    }
     if (missingRate) warn("missing_rate", who);
     for (const { l, rate } of eod.values()) {
       days.push({ date: l.workdate, projectId: l.projectid, regularHours: l.regularhours, lateMinutes: l.lateminutes || 0, rateCentavos: Number(rate.dailyratecentavos), rateKind: rate.ratekind, sourceIds: [l.lineid] });
@@ -184,7 +229,7 @@ async function planRun(client, runId) {
     }
 
     // Flat weekly: the first day of the period that the person is employed in this group on a flat weekly rate.
-    for (let d = start; d <= end; d = addDays(d, 1)) {
+    for (let d = start; !isSemi && d <= end; d = addDays(d, 1)) {
       const st = stintAt(stints, d); const rate = rateAt(rates, d);
       if (st && st.paygroup === group && rate && rate.ratekind === "flat_weekly") {
         const assign = assigns.find((a) => a.fromdate <= d && (!a.todate || a.todate >= d));
@@ -226,12 +271,17 @@ async function planRun(client, runId) {
   }
 
   // Attendance saved after the run was built: the run must be rebuilt before it moves on.
-  const stale = await client.query(
-    `SELECT COUNT(*)::int AS n FROM attendance_sheets s
-      WHERE s.workDate BETWEEN $1::date AND $2::date AND s.visit IN ('EndOfDay', 'OT') AND s.submittedAt > $3
-        AND EXISTS (SELECT 1 FROM attendance_lines l WHERE l.sheetId = s.sheetId AND l.workerId = ANY($4::uuid[]))`,
-    [start, end, run.builtat, workerIds]
-  );
+  const stale = isSemi
+    ? await client.query(
+      "SELECT COUNT(*)::int AS n FROM office_days WHERE workDate BETWEEN $1::date AND $2::date AND computedAt > $3 AND workerId = ANY($4::uuid[])",
+      [start, end, run.builtat, workerIds]
+    )
+    : await client.query(
+      `SELECT COUNT(*)::int AS n FROM attendance_sheets s
+        WHERE s.workDate BETWEEN $1::date AND $2::date AND s.visit IN ('EndOfDay', 'OT') AND s.submittedAt > $3
+          AND EXISTS (SELECT 1 FROM attendance_lines l WHERE l.sheetId = s.sheetId AND l.workerId = ANY($4::uuid[]))`,
+      [start, end, run.builtat, workerIds]
+    );
   if (stale.rows[0].n > 0) warn("stale_attendance", { count: stale.rows[0].n });
 
   // A final run pays every unpaid day, however long ago. When it covers more than two weeks HR looks again before submitting.
@@ -240,7 +290,7 @@ async function planRun(client, runId) {
     if (days > 14) warn("long_final_period", { days });
   }
 
-  const order = ["stale_attendance", "long_final_period", "ca_carried_forward", "missing_rate", "needs_hr_review", "flagged_sheets", "unacknowledged_sheets", "duplicate_visit"];
+  const order = ["stale_attendance", "long_final_period", "ca_carried_forward", "missing_rate", "office_incomplete", "needs_hr_review", "flagged_sheets", "unacknowledged_sheets", "duplicate_visit"];
   const out = order.filter((c) => warnings.has(c)).map((code) => {
     const items = warnings.get(code);
     const seen = new Set();
@@ -312,4 +362,4 @@ async function buildDraft(client, runId, actor) {
   return { slips: plan.slips.length, warnings: plan.warnings.filter((w) => w.code !== "stale_attendance") };
 }
 
-module.exports = { periodFor, ensurePeriod, weekNumberOf, planRun, buildDraft, addDays, MANUAL_KINDS, GROUPS_BUILT };
+module.exports = { periodFor, semiMonthlyPeriod, ensurePeriod, weekNumberOf, planRun, buildDraft, addDays, MANUAL_KINDS, GROUPS_BUILT, SEMI_MONTHLY };

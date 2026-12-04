@@ -11,7 +11,7 @@ import { Card } from "../../components/ui/Card";
 import { peso } from "../../utils/money";
 import "./PayRuns.css";
 
-const GROUPS = ["site", "immersion"]; // office and OJT runs come with the office pay
+const GROUPS = ["site", "immersion", "office", "ojt"]; // site and immersion are weekly; office and OJT are semi-monthly
 const todayManila = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date());
 const dayLabel = (iso, opts) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-PH", { timeZone: "UTC", ...opts });
 
@@ -34,6 +34,7 @@ export function PayRunsPage() {
   const [runs, setRuns] = useState(null);
   const [error, setError] = useState("");
   const [group, setGroup] = useState("site");
+  const [day, setDay] = useState(todayManila);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -50,7 +51,7 @@ export function PayRunsPage() {
     setBusy(true);
     setError("");
     try {
-      const built = await buildPayRun(group, todayManila());
+      const built = await buildPayRun(group, day || todayManila());
       navigate(`/payroll/runs/${built.run.runId}`);
     } catch (err) {
       setError(extractErrorMessage(err, t("pr.err_build")));
@@ -75,7 +76,11 @@ export function PayRunsPage() {
               {GROUPS.map((g) => <option key={g} value={g}>{t(`pr.group.${g}`)}</option>)}
             </select>
           </label>
-          <Button onClick={build} disabled={busy}>{busy ? t("pr.saving") : t("pr.build_week")}</Button>
+          <label className="field">
+            <span className="field-label">{t("pr.period_day")}</span>
+            <input className="field-control" type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+          </label>
+          <Button onClick={build} disabled={busy}>{busy ? t("pr.saving") : t(group === "office" || group === "ojt" ? "pr.build_period" : "pr.build_week")}</Button>
         </div>
       )}
 

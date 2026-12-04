@@ -107,7 +107,8 @@ async function queueRateBackdate(client, { workerId, effectiveDate }) {
     const matches = (l.kind === "weekly") === (kind === "flat_weekly");
     if (!matches) continue; // the kind of pay changed: HR corrects it with a manual line
     const day = { date: l.workdate, projectId: l.projectid, rateCentavos: Number(dailyratecentavos), rateKind: kind };
-    if (l.kind === "regular") day.regularHours = kind === "weekly_allowance" ? 8 : l.qty;
+    // An allowance line's qty is the part of a day (1 = a whole day = 8 hours).
+    if (l.kind === "regular") day.regularHours = kind === "weekly_allowance" ? (Math.round(Number(l.qty) * 800) / 100).toFixed(2) : l.qty;
     if (l.kind === "ot") day.otHours = l.qty;
     if (l.kind === "late") day.lateMinutes = l.qty;
     const now = computeSlip({ days: [day], settings: { otMultiplier: settings.payroll_ot_multiplier } });
