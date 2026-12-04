@@ -67,7 +67,7 @@ Skipped in the 5-session build: B3 (fresh baseline schema). Not a coding item: R
 | CA1 | | | | |
 | CA2 | | | | |
 | CA3 | | | | |
-| D1 | | | | |
+| D1 | DONE | 5a0bab4 | With a local HR login and the API (screens come in D2): as the Site Manager POST /api/disputes {workerId, type:"Attendance", workDate, claimedHours:12, claim}; as the PM POST /:id/transition {toState:"WithHR", comment, confirms:true}; as HR transition to Upheld with {correction:{deltaRegularHours:4}}. Build the next week's pay run: the worker's payslip has an adjustment line (4 hours at the day's rate); release the run: the dispute is Closed. The Site Manager's visit history shows the line as 'corrected' with the hours as recorded. | 10 database route tests (disputes.test.js): every allowed and refused transition and role, escalation once, GM final, one pending adjustment per upheld dispute, the original line unchanged, release closes it, cash advance fix closes at once, replay-safe filing, no amount for the Site Manager, PM scoping, insert-only triggers (events, corrections, claims, no delete). Backend 1220 pass. Files: infra/db/migrations/088_disputes.sql, backend lib/disputes.js, routes/disputes.js, routes/payRuns.js, routes/audit.js, lib/siteVisit.js, server.js, test/disputes.test.js, test/attendanceTables.test.js. Plan with the defaults: docs/plans/D1.md. |
 | D2 | | | | |
 | D3 | | | | |
 | O1 | | | | |
@@ -103,6 +103,10 @@ Already chosen in the plan. All session-1 defaults below (including W2 and W4) a
 - A2: OT hours cannot be entered inside an End of day visit (OT is its own visit); hours sent for an absent worker or a Morning/Midday visit are refused (400), not ignored; sheet photos are not copied into the check-in's own photo list; the 'corrected later' line status waits for D1; double-pay limit = payroll_regular_hours + payroll_ot_cap_hours, counted per worker per work date across all sites (only the newest line is flagged, old lines are insert-only).
 
 (Add any default chosen during the build here.)
+
+## Defaults to confirm (session 5)
+- D1: a dispute's first stop is the project's Project Manager for site hours (Attendance, Overtime, Late) of a site worker filed by a Site Manager or HR; everything else (pay, cash advance, office/OJT, filed by the PM) goes straight to HR. Only the Site Manager, Project Manager and HR file; the GM decides escalations. The Site Manager describes pay and cash advance claims in words (no amount). One open dispute per person, day and type. Hours are priced at the rate in force on the work day; a flat weekly person's hours dispute is refused (use a Pay dispute). A cash advance correction with no refund closes at once.
+- O2: immersion pay: the sheet is not consistent (weeks 1-6 are allowance / 6 per day, week 7 uses / 4; "Round Off Pay" sometimes rounds up to the next 5 pesos and sometimes to the peso). The build uses allowance / 6 per day rendered and rounds the net to the peso like the site sheet; only rows with followsAllowanceOver6 = true are tested. Client question: immersion: /6 vs /4 per day, and round-up-to-5 pesos.
 
 ## Cleanup later
 
