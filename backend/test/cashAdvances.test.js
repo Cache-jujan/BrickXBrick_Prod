@@ -76,6 +76,11 @@ test("fixture: where the Excel net is not negative the whole advance is deducted
 // ---------- the real flow ----------
 
 const run = process.env.DATABASE_URL ? test : test.skip;
+// Settings are changed in this process, not in system_settings: two test files writing the same row at the same time deadlock.
+const settingsLib = require("../src/lib/payrollSettings");
+const realGetSettings = settingsLib.getPayrollSettings;
+const settingOverride = {};
+settingsLib.getPayrollSettings = async (client) => ({ ...(await realGetSettings(client)), ...settingOverride });
 function stub(relative, exports) {
   const file = require.resolve(relative);
   require.cache[file] = { id: file, filename: file, loaded: true, exports };
@@ -97,7 +102,7 @@ async function attend(project, date, workers, recorder) {
      VALUES (gen_random_uuid(), $1, $2, $3, 'EndOfDay', NOW(), 'On Track', 'ok') RETURNING checkinId`, [project, recorder, date])).rows[0].checkinid;
   const sheet = (await db.query(
     `INSERT INTO attendance_sheets (clientSubmissionId, projectId, recordedBy, workDate, visit, checkinId, capturedAt, submittedAt)
-     VALUES (gen_random_uuid(), $1, $2, $3, 'EndOfDay', $4, NOW(), NOW()) RETURNING sheetId`, [project, recorder, date, checkin])).rows[0].sheetid;
+     VALUES (gen_random_uuid(), $1, $2, $3, 'EndOfDay', $4, NOW(), clock_timestamp() - interval '1 hour') RETURNING sheetId`, [project, recorder, date, checkin])).rows[0].sheetid;
   for (const w of workers) await db.query("INSERT INTO attendance_lines (sheetId, workerId, present, regularHours, lateMinutes) VALUES ($1, $2, TRUE, 8, 0)", [sheet, w]);
   await db.query("INSERT INTO attendance_reviews (sheetId, reviewedBy, decision) VALUES ($1, $2, 'Acknowledged')", [sheet, f.pm]);
 }
@@ -114,9 +119,11 @@ async function release(periodStart) {
   const built = await call("POST", "/build", { payGroup: "site", periodStart });
   assert.equal(built.status, 201, JSON.stringify(built.body));
   const id = built.body.run.runId;
-  assert.equal((await call("POST", `/${id}/submit`)).status, 200);
+  const sub = await call("POST", `/${id}/submit`);
+  assert.equal(sub.status, 200, JSON.stringify(sub.body));
   as(f.gm, "General Manager");
-  assert.equal((await call("POST", `/${id}/approve`)).status, 200);
+  const app = await call("POST", `/${id}/approve`);
+  assert.equal(app.status, 200, JSON.stringify(app.body));
   as(f.hr, "HR & Payroll Officer");
   const rel = await call("POST", `/${id}/release`);
   assert.equal(rel.status, 200, JSON.stringify(rel.body));
@@ -192,7 +199,7 @@ run("the floor: a worker who cannot pay it all has the rest carried forward, and
 });
 
 run("the floor setting is respected: a floor of 250 pesos keeps 250 of the week's pay and 50 is carried forward", async () => {
-  await db.query("INSERT INTO system_settings (settingKey, settingValue, updatedAt) VALUES ('ca_net_floor_pesos', '250', NOW()) ON CONFLICT (settingKey) DO UPDATE SET settingValue = '250'");
+  settingOverride.ca_net_floor_pesos = 250;
   await attend(f.project, "2026-04-20", [f.cap], f.sm);
   as(f.hr, "HR & Payroll Officer");
   const built = await call("POST", "/build", { payGroup: "site", periodStart: "2026-04-20" });
@@ -202,7 +209,7 @@ run("the floor setting is respected: a floor of 250 pesos keeps 250 of the week'
   assert.equal(slip.net, "250.00");
   assert.equal(slip.caBalanceAfter, "50.00", "the 200 owed minus the 150 taken");
   assert.ok(built.body.warnings.some((w) => w.code === "ca_carried_forward"));
-  await db.query("DELETE FROM system_settings WHERE settingKey = 'ca_net_floor_pesos'");
+  delete settingOverride.ca_net_floor_pesos;
 });
 
 run("a typed cash advance line is refused now; the ledger decides", async () => {

@@ -230,9 +230,11 @@ function RequestsTable({ rows, mode, canOpen, onApprove, onReject, onRelease }) 
                 <td className="pr-num">{peso(r.balance)}</td>
                 <td>{r.note || "—"}<br /><span className="pr-source">{r.requestedByName}</span></td>
                 <td>{dayLabel(r.requestedAt)}</td>
-                <td className="pr-actions">
-                  {mode === "pending" && onApprove && <><Button onClick={() => onApprove(r)}>{t("ca.approve")}</Button><Button variant="secondary" onClick={() => onReject(r)}>{t("ca.reject")}</Button></>}
-                  {mode === "release" && onRelease && <Button onClick={() => onRelease(r)}>{t("ca.release")}</Button>}
+                <td>
+                  <div className="pr-actions">
+                    {mode === "pending" && onApprove && <><Button onClick={() => onApprove(r)}>{t("ca.approve")}</Button><Button variant="secondary" onClick={() => onReject(r)}>{t("ca.reject")}</Button></>}
+                    {mode === "release" && onRelease && <Button onClick={() => onRelease(r)}>{t("ca.release")}</Button>}
+                  </div>
                 </td>
               </tr>
             ))}

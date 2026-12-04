@@ -10,6 +10,11 @@ function stub(relative, exports) {
   require.cache[file] = { id: file, filename: file, loaded: true, exports };
 }
 const run = process.env.DATABASE_URL ? test : test.skip;
+// Settings are changed in this process, not in system_settings: two test files writing the same row at the same time deadlock.
+const settingsLib = require("../src/lib/payrollSettings");
+const realGetSettings = settingsLib.getPayrollSettings;
+const settingOverride = {};
+settingsLib.getPayrollSettings = async (client) => ({ ...(await realGetSettings(client)), ...settingOverride });
 let db; let server; let me; let f;
 
 async function call(method, url, body, base = "/api/cash-advances") {
@@ -24,7 +29,7 @@ async function attend(project, date, workers, recorder) {
      VALUES (gen_random_uuid(), $1, $2, $3, 'EndOfDay', NOW(), 'On Track', 'ok') RETURNING checkinId`, [project, recorder, date])).rows[0].checkinid;
   const sheet = (await db.query(
     `INSERT INTO attendance_sheets (clientSubmissionId, projectId, recordedBy, workDate, visit, checkinId, capturedAt, submittedAt)
-     VALUES (gen_random_uuid(), $1, $2, $3, 'EndOfDay', $4, NOW(), NOW()) RETURNING sheetId`, [project, recorder, date, checkin])).rows[0].sheetid;
+     VALUES (gen_random_uuid(), $1, $2, $3, 'EndOfDay', $4, NOW(), clock_timestamp() - interval '1 hour') RETURNING sheetId`, [project, recorder, date, checkin])).rows[0].sheetid;
   for (const w of workers) await db.query("INSERT INTO attendance_lines (sheetId, workerId, present, regularHours, lateMinutes) VALUES ($1, $2, TRUE, 8, 0)", [sheet, w]);
   await db.query("INSERT INTO attendance_reviews (sheetId, reviewedBy, decision) VALUES ($1, $2, 'Acknowledged')", [sheet, f.pm]);
 }
@@ -166,7 +171,7 @@ run("the weekly run for those days does not pay the person a second time", async
 });
 
 run("the floor setting also applies to a final run", async () => {
-  await db.query("INSERT INTO system_settings (settingKey, settingValue, updatedAt) VALUES ('ca_net_floor_pesos', '100', NOW()) ON CONFLICT (settingKey) DO UPDATE SET settingValue = '100'");
+  settingOverride.ca_net_floor_pesos = 100;
   const gone = (await db.query("INSERT INTO workers (fullName, nickname, createdBy) VALUES ('CA3 Floor', 'N', $1) RETURNING workerId", [f.hr])).rows[0].workerid;
   await db.query("INSERT INTO employment_stints (workerId, payGroup, startDate, endDate, separationReason) VALUES ($1, 'site', '2026-05-11', '2026-05-12', 'Resigned')", [gone]);
   await db.query("INSERT INTO worker_rates (workerId, rateKind, dailyRateCentavos, effectiveDate) VALUES ($1, 'daily', 50000, '2026-01-01')", [gone]);
@@ -178,7 +183,7 @@ run("the floor setting also applies to a final run", async () => {
   assert.equal(built.status, 201, JSON.stringify(built.body));
   assert.equal(built.body.payslips[0].lines.find((l) => l.kind === "cash_advance").amount, "900.00");
   assert.equal(built.body.payslips[0].net, "100.00");
-  await db.query("DELETE FROM system_settings WHERE settingKey = 'ca_net_floor_pesos'");
+  delete settingOverride.ca_net_floor_pesos;
 });
 
 run("final pay and opening balances are not for a Project Manager or a Site Manager", async () => {

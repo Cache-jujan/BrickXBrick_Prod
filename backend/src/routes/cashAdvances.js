@@ -332,7 +332,7 @@ router.get("/to-release", requireRole(HR, GM), wrap(async (req, res) => {
 /** People whose balances this user may see: HR and GM all; a PM only those assigned to a project they manage. */
 function scopeSql(user, param) {
   if (user.role === PM) {
-    return { sql: `AND EXISTS (SELECT 1 FROM worker_assignments wa JOIN projects pr ON pr.projectId = wa.projectId WHERE wa.workerId = l.workerId AND pr.projectManagerId = ${param})`, params: [user.id] };
+    return { sql: `AND EXISTS (SELECT 1 FROM worker_assignments wa JOIN projects pr ON pr.projectId = wa.projectId WHERE wa.workerId = l.workerId AND pr.projectManagerId = ${param} AND wa.fromDate <= (NOW() AT TIME ZONE 'Asia/Manila')::date AND (wa.toDate IS NULL OR wa.toDate >= (NOW() AT TIME ZONE 'Asia/Manila')::date))`, params: [user.id] };
   }
   return { sql: "", params: [] };
 }
@@ -352,7 +352,7 @@ router.get("/worker/:id/ledger", requireRole(HR, GM, PM), wrap(async (req, res) 
   const workerId = uuid(req.params.id, { field: "id", label: "Worker" });
   if (req.user.role === PM) {
     const ok = await query(
-      `SELECT 1 FROM worker_assignments wa JOIN projects pr ON pr.projectId = wa.projectId WHERE wa.workerId = $1 AND pr.projectManagerId = $2 LIMIT 1`, [workerId, req.user.id]
+      `SELECT 1 FROM worker_assignments wa JOIN projects pr ON pr.projectId = wa.projectId WHERE wa.workerId = $1 AND pr.projectManagerId = $2 AND wa.fromDate <= (NOW() AT TIME ZONE 'Asia/Manila')::date AND (wa.toDate IS NULL OR wa.toDate >= (NOW() AT TIME ZONE 'Asia/Manila')::date) LIMIT 1`, [workerId, req.user.id]
     );
     if (ok.rowCount === 0) throw httpError(403, "You can only see the cash advances of workers on your own projects.");
   }

@@ -11,6 +11,11 @@ function stub(relative, exports) {
   require.cache[file] = { id: file, filename: file, loaded: true, exports };
 }
 const run = process.env.DATABASE_URL ? test : test.skip;
+// Settings are changed in this process, not in system_settings: two test files writing the same row at the same time deadlock.
+const settingsLib = require("../src/lib/payrollSettings");
+const realGetSettings = settingsLib.getPayrollSettings;
+const settingOverride = {};
+settingsLib.getPayrollSettings = async (client) => ({ ...(await realGetSettings(client)), ...settingOverride });
 let db; let server; let me; let f;
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -24,7 +29,7 @@ async function todayName() {
   return r.rows[0].d;
 }
 async function setCaDay(day) {
-  await db.query("INSERT INTO system_settings (settingKey, settingValue, updatedAt) VALUES ('ca_day', $1, NOW()) ON CONFLICT (settingKey) DO UPDATE SET settingValue = $1", [day]);
+  settingOverride.ca_day = day;
 }
 const balance = async (w) => Number((await db.query("SELECT COALESCE(SUM(amountCentavos), 0) AS b FROM cash_advance_ledger WHERE workerId = $1", [w])).rows[0].b);
 
@@ -223,6 +228,12 @@ run("balances and ledgers: HR and GM see everyone; a PM only the people on their
   const mine = await call("GET", "/balances");
   assert.ok(mine.body.balances.every((b) => b.workerId === f.a || b.workerId === f.gone));
   assert.equal((await call("GET", `/worker/${f.a}/ledger`)).body.entries[0].balanceAfter, "800.00");
+  // a person who used to be on the PM's project but moved on is no longer theirs to look at
+  await db.query("SAVEPOINT moved");
+  await db.query("UPDATE worker_assignments SET toDate = '2026-01-31' WHERE workerId = $1", [f.a]);
+  assert.equal((await call("GET", `/worker/${f.a}/ledger`)).status, 403);
+  assert.equal((await call("GET", "/balances")).body.balances.some((b) => b.workerId === f.a), false);
+  await db.query("ROLLBACK TO SAVEPOINT moved");
   as(f.pm2, "Project Manager");
   assert.equal((await call("GET", `/worker/${f.a}/ledger`)).status, 403);
   assert.equal((await call("GET", "/balances")).body.balances.some((b) => b.workerId === f.a), false);
