@@ -1,5 +1,5 @@
 // payRuns.js (routes): /api/pay-runs (R2). HR builds, edits, submits, releases and marks paid; the GM approves or returns;
-// a Project Manager reads the share of their own projects (lines only: no net pay, no deductions).
+// a Project Manager reads the share of their own projects, and the gross, deductions and net of those workers (the Site Manager never sees pay).
 // The Site Manager has no access: hours only, never money.
 //
 //   GET    /                         the runs (HR, GM: totals; PM: their share)
@@ -114,6 +114,7 @@ async function runDetail(client, id, user) {
 
   const out = [];
   let totals = { gross: 0, deductions: 0, net: 0, share: 0 };
+  let pmCount = 0;
   for (const s of slips.rows) {
     let ls = byLines.get(s.payslipid) || [];
     if (mine) {
@@ -121,7 +122,10 @@ async function runDetail(client, id, user) {
       if (ls.length === 0) continue;
       const share = ls.reduce((t, l) => t + Number(l.amountcentavos), 0);
       totals.share += share;
-      out.push({ payslipId: s.payslipid, workerId: s.workerid, workerCode: s.workercode, fullName: s.fullname, share: money(share), lines: ls.map(lineOut) });
+      pmCount += 1;
+      // The Project Manager sees the pay amounts of people working on their own projects (only the Site Manager is hours-only).
+      totals.gross += Number(s.grosscentavos); totals.deductions += Number(s.deductionscentavos); totals.net += Number(s.netcentavos);
+      out.push({ payslipId: s.payslipid, workerId: s.workerid, workerCode: s.workercode, fullName: s.fullname, share: money(share), gross: money(s.grosscentavos), deductions: money(s.deductionscentavos), net: money(s.netcentavos), lines: ls.map(lineOut) });
       continue;
     }
     totals = { gross: totals.gross + Number(s.grosscentavos), deductions: totals.deductions + Number(s.deductionscentavos), net: totals.net + Number(s.netcentavos), share: 0 };
@@ -140,7 +144,7 @@ async function runDetail(client, id, user) {
     builtAt: tstamp(run.builtat), submittedAt: tstamp(run.submittedat), approvedAt: tstamp(run.approvedat), releasedAt: tstamp(run.releasedat),
     paidAt: tstamp(run.paidat), returnComment: run.returncomment,
   };
-  const totalsOut = mine ? { share: money(totals.share) } : { gross: money(totals.gross), deductions: money(totals.deductions), net: money(totals.net), workers: out.length };
+  const totalsOut = mine ? { share: money(totals.share), gross: money(totals.gross), deductions: money(totals.deductions), net: money(totals.net), workers: pmCount } : { gross: money(totals.gross), deductions: money(totals.deductions), net: money(totals.net), workers: out.length };
   // Warnings help HR and the GM; a Project Manager does not need them. Closed runs have nothing left to fix.
   // Sites that have a received sheet to print (a Released or Paid run): the site is where a person has most of their pay.
   let receivedSites = [];
@@ -180,9 +184,18 @@ router.get("/", requireRole(HR, GM, PM), wrap(async (req, res) => {
       WHERE pr.projectManagerId = $1 AND pl.kind = ANY($2::text[]) GROUP BY ps.runId`,
     [req.user.id, EARNING_KINDS]
   );
+  const slipTotals = await query(
+    `SELECT ps.runId, COALESCE(SUM(ps.grossCentavos), 0) AS gross, COALESCE(SUM(ps.deductionsCentavos), 0) AS deductions, COALESCE(SUM(ps.netCentavos), 0) AS net
+       FROM payslips ps
+      WHERE EXISTS (SELECT 1 FROM payslip_lines pl JOIN projects pr ON pr.projectId = pl.projectId
+                     WHERE pl.payslipId = ps.payslipId AND pr.projectManagerId = $1 AND pl.kind = ANY($2::text[]))
+      GROUP BY ps.runId`,
+    [req.user.id, EARNING_KINDS]
+  );
+  const pay = new Map(slipTotals.rows.map((x) => [x.runid, x]));
   const mine = new Map(share.rows.map((x) => [x.runid, x]));
   res.json({
-    runs: r.rows.filter((x) => mine.has(x.runid)).map((x) => ({ runId: x.runid, status: x.status, payGroup: x.paygroup, startDate: x.startdate, endDate: x.enddate, payday: x.payday, kind: x.finalworkerid ? "final" : "regular", workers: mine.get(x.runid).workers, share: money(mine.get(x.runid).share) })),
+    runs: r.rows.filter((x) => mine.has(x.runid)).map((x) => ({ runId: x.runid, status: x.status, payGroup: x.paygroup, startDate: x.startdate, endDate: x.enddate, payday: x.payday, kind: x.finalworkerid ? "final" : "regular", workers: mine.get(x.runid).workers, share: money(mine.get(x.runid).share), gross: money(pay.get(x.runid).gross), deductions: money(pay.get(x.runid).deductions), net: money(pay.get(x.runid).net) })),
   });
 }));
 

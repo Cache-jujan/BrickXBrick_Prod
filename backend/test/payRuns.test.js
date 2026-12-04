@@ -289,17 +289,19 @@ run("late attendance after approval waits as an adjustment and is paid on the ne
   f.nextRun = next.body.run.runId;
 });
 
-run("a project manager sees only their share of a run: lines of their projects, no net or deductions", async () => {
+run("a project manager sees their share of a run and the gross, deductions and net of those workers", async () => {
   as(f.pm, "Project Manager");
   const r = await call("GET", `/${runId}`);
   assert.equal(r.status, 200);
   assert.ok(r.body.payslips.length > 0);
   for (const p of r.body.payslips) {
-    assert.equal(p.net, undefined); assert.equal(p.deductions, undefined); assert.equal(p.gross, undefined);
+    assert.ok(p.net !== undefined && p.deductions !== undefined && p.gross !== undefined, "pay amounts are visible to the project manager");
     assert.ok(p.lines.every((l) => l.projectId === f.pA && ["regular", "ot", "weekly"].includes(l.kind)));
   }
   assert.equal(r.body.warnings.length, 0);
-  assert.deepEqual(Object.keys(r.body.totals), ["share"]);
+  assert.deepEqual(Object.keys(r.body.totals).sort(), ["deductions", "gross", "net", "share", "workers"]);
+  const sumNet = r.body.payslips.reduce((t, p) => t + Math.round(Number(p.net) * 100), 0);
+  assert.equal(Math.round(Number(r.body.totals.net) * 100), sumNet, "the totals add up the rows");
   const split = r.body.payslips.find((p) => p.workerId === f.w5);
   assert.equal(split.share, "406.25", "Worker Split's 5 hours at project A only");
   assert.ok(!r.body.payslips.some((p) => p.workerId === f.w6), "someone with lines only on the next run is not here");
@@ -309,7 +311,7 @@ run("a project manager sees only their share of a run: lines of their projects, 
   assert.deepEqual(b.body.payslips.map((p) => p.workerId), [f.w5]);
   assert.equal(b.body.payslips[0].share, "243.75");
   const list = await call("GET", "/");
-  assert.ok(list.body.runs.every((x) => x.share !== undefined && x.gross === undefined));
+  assert.ok(list.body.runs.every((x) => x.share !== undefined && x.gross !== undefined && x.net !== undefined));
   as(f.sm, "Site Manager");
   assert.equal((await call("GET", `/${runId}`)).status, 403);
   // A project manager with no work in the run

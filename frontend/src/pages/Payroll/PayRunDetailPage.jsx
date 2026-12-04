@@ -172,7 +172,12 @@ function SlipPanel({ slip, run, role, onClose, onAddLine, onRemoveLine, onPaid, 
           <Button variant="ghost" onClick={onClose}>{t("pr.close")}</Button>
         </header>
         {isPm ? (
-          <dl className="pr-sum"><div><dt>{t("pr.share")}</dt><dd>{peso(slip.share)}</dd></div></dl>
+          <dl className="pr-sum">
+            <div><dt>{t("pr.share")}</dt><dd>{peso(slip.share)}</dd></div>
+            <div><dt>{t("pr.gross")}</dt><dd>{peso(slip.gross)}</dd></div>
+            <div><dt>{t("pr.deductions")}</dt><dd>{peso(slip.deductions)}</dd></div>
+            <div><dt>{t("pr.net")}</dt><dd>{money(slip.net)}</dd></div>
+          </dl>
         ) : (
           <dl className="pr-sum">
             <div><dt>{t("pr.gross")}</dt><dd>{peso(slip.gross)}</dd></div>
@@ -345,7 +350,7 @@ export function PayRunDetailPage() {
               <thead>
                 <tr>
                   <th>{t("pr.col.code")}</th><th>{t("pr.col.worker")}</th><th>{t("pr.col.sites")}</th>
-                  {isPm ? <th className="pr-num">{t("pr.share")}</th> : (
+                  {isPm ? <><th className="pr-num">{t("pr.share")}</th><th className="pr-num">{t("pr.gross")}</th><th className="pr-num">{t("pr.deductions")}</th><th className="pr-num">{t("pr.net")}</th></> : (
                     <>
                       <th className="pr-num">{t("pr.col.days")}</th><th className="pr-num">{t("pr.col.regular")}</th><th className="pr-num">{t("pr.col.ot")}</th>
                       <th className="pr-num">{t("pr.col.late")}</th><th className="pr-num">{t("pr.gross")}</th><th className="pr-num">{t("pr.col.ca")}</th>
@@ -362,7 +367,7 @@ export function PayRunDetailPage() {
                     <td>{s.workerCode}</td>
                     <td>{s.fullName}{s.paidAt && <> <span className="pr-paid">✓ {t("pr.paid")}</span></>}</td>
                     <td>{sites.join(", ") || "—"}</td>
-                    {isPm ? <td className="pr-num">{peso(s.share)}</td> : (
+                    {isPm ? <><td className="pr-num">{peso(s.share)}</td><td className="pr-num">{peso(s.gross)}</td><td className="pr-num">{peso(s.deductions)}</td><td className="pr-num">{money(s.net)}</td></> : (
                       <>
                         <td className="pr-num">{days || "—"}</td><td className="pr-num">{fmtHours(regular)}</td><td className="pr-num">{fmtHours(ot)}</td>
                         <td className="pr-num">{fmtHours(late)}</td><td className="pr-num">{peso(s.gross)}</td><td className="pr-num">{ca ? pesoFromCentavos(ca) : "—"}</td>
@@ -375,7 +380,7 @@ export function PayRunDetailPage() {
               <tfoot>
                 <tr className="pr-totals">
                   <td colSpan={3}>{t("pr.totals")} ({data.payslips.length})</td>
-                  {isPm ? <td className="pr-num">{peso(data.totals.share)}</td> : (
+                  {isPm ? <><td className="pr-num">{peso(data.totals.share)}</td><td className="pr-num">{peso(data.totals.gross)}</td><td className="pr-num">{peso(data.totals.deductions)}</td><td className="pr-num">{money(data.totals.net)}</td></> : (
                     <>
                       <td className="pr-num">{totals.days}</td><td className="pr-num">{fmtHours(totals.regular)}</td><td className="pr-num">{fmtHours(totals.ot)}</td>
                       <td className="pr-num">{fmtHours(totals.late)}</td><td className="pr-num">{peso(data.totals.gross)}</td><td className="pr-num">{pesoFromCentavos(totals.ca)}</td>

@@ -89,7 +89,7 @@ export function PayRunsPage() {
               <thead>
                 <tr>
                   <th>{t("pr.period")}</th><th>{t("pr.group")}</th><th>{t("pr.status")}</th><th className="pr-num">{t("pr.workers")}</th>
-                  {isPm ? <th className="pr-num">{t("pr.share")}</th> : <><th className="pr-num">{t("pr.gross")}</th><th className="pr-num">{t("pr.net")}</th></>}
+                  {isPm ? <><th className="pr-num">{t("pr.share")}</th><th className="pr-num">{t("pr.gross")}</th><th className="pr-num">{t("pr.net")}</th></> : <><th className="pr-num">{t("pr.gross")}</th><th className="pr-num">{t("pr.net")}</th></>}
                   <th>{t("pr.payday")}</th>
                 </tr>
               </thead>
@@ -100,7 +100,7 @@ export function PayRunsPage() {
                     <td>{t(`pr.group.${r.payGroup}`)}{r.kind === "final" ? <><br /><span className="pr-source">{t("pr.final_badge")}</span></> : null}</td>
                     <td><RunStatus status={r.status} /></td>
                     <td className="pr-num">{r.workers}</td>
-                    {isPm ? <td className="pr-num">{peso(r.share)}</td> : <><td className="pr-num">{peso(r.gross)}</td><td className="pr-num">{peso(r.net)}</td></>}
+                    {isPm ? <><td className="pr-num">{peso(r.share)}</td><td className="pr-num">{peso(r.gross)}</td><td className="pr-num">{peso(r.net)}</td></> : <><td className="pr-num">{peso(r.gross)}</td><td className="pr-num">{peso(r.net)}</td></>}
                     <td>{dayLabel(r.payday, { month: "short", day: "numeric" })}</td>
                   </tr>
                 ))}
