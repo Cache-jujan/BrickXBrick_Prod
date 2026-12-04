@@ -36,6 +36,8 @@ const META: Record<string, Meta> = {
   CheckinFlagged:        { icon: "xmark.circle.fill",     bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.checkin_flagged_sm" },
   WorkerTransferred:     { icon: "folder.fill",      bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.worker_transferred" },
   WorkerSeparated:       { icon: "folder.fill",      bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.worker_separated" },
+  AttendanceNeedsReview: { icon: "folder.fill",      bg: "#FFF7E0", fg: "#B45309", fallbackKey: "notif.fallback.attendance_needs_review" },
+  AttendanceFlagged:     { icon: "xmark.circle.fill", bg: "#FFF5F3", fg: "#B42318", fallbackKey: "notif.fallback.attendance_flagged" },
   ProjectAssigned:       { icon: "folder.fill",      bg: "#EAF2FF", fg: "#2563EB", fallbackKey: "notif.fallback.project_assigned" },
   ProjectActivated:      { icon: "arrow.up.forward.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.project_activated" },
   ReceiptScanReady:      { icon: "checkmark.circle.fill", bg: "#DCFCE7", fg: "#16A34A", fallbackKey: "notif.fallback.scan_ready" },

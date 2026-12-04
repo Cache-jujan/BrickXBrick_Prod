@@ -23,6 +23,7 @@ const milestoneRoutes = require("./routes/milestones");
 const projectRoutes = require("./routes/projects");
 const projectTemplateRoutes = require("./routes/projectTemplates");
 const checkinRoutes = require("./routes/checkins");
+const visitRoutes = require("./routes/visits");
 const bomRoutes = require("./routes/bom");
 const auditRoutes = require("./routes/audit");
 const contractRoutes = require("./routes/contract");
@@ -98,6 +99,7 @@ app.use("/api/projects/:projectId/contract", contractRoutes); // F2 contract + c
 app.use("/api/projects", projectRoutes);          // F2 projects
 app.use("/api/project-templates", projectTemplateRoutes); // F2 start screen: templates / copy a past project
 app.use("/api/checkins", checkinRoutes);          // daily progress check-ins
+app.use("/api/visits", visitRoutes);              // A2 site visits: check-in + crew sheet
 app.use("/api/milestones", milestoneRoutes);      // F3 milestones
 app.use("/api/tasks", taskRoutes);                // F3 tasks
 app.use("/api/tickets", ticketRoutes);            // F4 tickets
