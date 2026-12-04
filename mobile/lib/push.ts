@@ -52,10 +52,9 @@ function openFromTap(response: Notifications.NotificationResponse | null | undef
   const n = notificationFromPushData(response.notification.request.content.data);
   if (!n) return;
   const role = session.user.role;
-  const target = role === "Purchaser" || role === "Site Manager"
-    ? routeForNotification(n as unknown as AppNotification, role)
-    : null;
-  // Manager roles (P2) land on the manager home, where the alerts are; a notice with no screen opens the role's home.
+  // The same map as the in-app list: field roles and the General Manager, Project Manager and HR each have their own screens.
+  const target = routeForNotification(n as unknown as AppNotification, role);
+  // A notice with no screen opens the role's home (the manager view for the managers).
   router.push(target ?? (homeRouteForRole(role) as never));
 }
 

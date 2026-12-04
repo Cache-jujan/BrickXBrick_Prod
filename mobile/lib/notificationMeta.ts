@@ -6,6 +6,8 @@
 import type { Href } from "expo-router";
 
 import type { AppNotification } from "./api";
+import type { MobileRole } from "./auth";
+import { managerRouteForNotification } from "./manager-routes";
 
 type IconName =
   | "ticket.fill"
@@ -113,7 +115,9 @@ export function groupByDay(notifications: AppNotification[]): [string, AppNotifi
 // union and every call site's router.push/replace fails to type-check. Each
 // of these is a route we know is valid, so it's asserted `as Href` here,
 // once, at the source, rather than cast at every call site.
-export function routeForNotification(n: AppNotification, role: "Purchaser" | "Site Manager"): Href | null {
+export function routeForNotification(n: AppNotification, role: MobileRole): Href | null {
+  // General Manager, Project Manager and HR have their own screens (P2).
+  if (role !== "Purchaser" && role !== "Site Manager") return managerRouteForNotification(n, role) as Href | null;
   const type = n.relatedentitytype;
   if (type === "Ticket") {
     if (role === "Site Manager") return `/site-manager/my-requests?focus=${n.relatedentityid}` as Href;

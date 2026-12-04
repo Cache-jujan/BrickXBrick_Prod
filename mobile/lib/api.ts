@@ -262,6 +262,29 @@ export const fetchVisitConfig = () => getJson<VisitConfig>("/api/visits/config",
 export const fetchVisitsMine = (from?: string, to?: string) =>
   getJson<{ from: string; to: string; sheets: VisitSheet[] }>(`/api/visits/mine${from && to ? `?from=${from}&to=${to}` : ""}`, "Failed to load your visits");
 
+// ---- Manager view (P2): the week grid and a project's visits, hours only ----
+export type GridSheet = { sheetId: string; visit: VisitSheet["visit"]; flags: string[]; reviewLines: number; clockSuspect: boolean; decision: string | null };
+export type VisitGrid = { weekStart: string; weekEnd: string; days: string[]; projects: { projectId: string; name: string; status: string; cells: Record<string, GridSheet[]> }[] };
+export type ManagerVisit = {
+  sheetId: string; visit: VisitSheet["visit"]; workDate: string; capturedAt: string; submittedAt: string; recordedByName: string;
+  clockSuspect: boolean; syncDelayMinutes: number | null; flags: string[];
+  checkin: { siteStatus: string; summary: string; issues: string | null } | null;
+  photos: { photoId: string; url: string; capturedAt: string | null; workerIds: string[] }[];
+  review: { decision: string; comment: string | null; reviewedAt: string } | null;
+  lines: VisitLineOut[];
+};
+export const fetchVisitGrid = () => getJson<VisitGrid>("/api/visits/grid", "Failed to load attendance");
+export const fetchProjectDay = (projectId: string, day: string) =>
+  getJson<{ sheets: ManagerVisit[] }>(`/api/visits/project/${projectId}?from=${day}&to=${day}`, "Failed to load the visits");
+export async function reviewVisitSheet(sheetId: string, decision: "Acknowledged" | "Flagged", comment?: string) {
+  const res = await apiFetch(`${API_URL}/api/visits/${sheetId}/review`, {
+    method: "PATCH", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ decision, comment }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Could not save your review (${res.status})`);
+  return data;
+}
+
 export async function fetchActiveProjects(): Promise<Project[]> {
   const res = await apiFetch(`${API_URL}/api/projects?status=Active`, {
     headers: authHeaders(),

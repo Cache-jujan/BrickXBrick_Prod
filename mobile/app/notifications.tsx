@@ -18,7 +18,9 @@ import {
   type AppNotification,
 } from "@/lib/api";
 import { metaFor, relativeTime, groupByDay, routeForNotification, notificationText } from "@/lib/notificationMeta";
-import { getSession } from "@/lib/auth";
+import { getSession, type MobileRole } from "@/lib/auth";
+import { isPhoneRole } from "@/lib/role-routes";
+import { MainHeader } from "@/components/main-header";
 import { describeLoadError, plainError } from "@/lib/sync/messages";
 import { useNetwork } from "@/lib/sync/network-context";
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -30,7 +32,8 @@ import { useLocale } from "@/lib/i18n-context";
 const PAGE_SIZE = 30;
 type Tab = "Unread" | "All";
 
-export default function NotificationsScreen() {
+// `embedded` is the manager view's Alerts tab: the same list under the main header instead of a back bar.
+export default function NotificationsScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const { t, tv, intlLocale } = useLocale();
   const session = getSession();
   const role = session?.user.role;
@@ -64,10 +67,10 @@ export default function NotificationsScreen() {
   }, []);
 
   useEffect(() => {
-    if (role === "Purchaser" || role === "Site Manager") load(tab);
+    if (role && isPhoneRole(role)) load(tab);
   }, [tab, role, load]);
 
-  if (!session || (role !== "Purchaser" && role !== "Site Manager")) return <Redirect href="/login" />;
+  if (!session || !role || !isPhoneRole(role)) return <Redirect href="/login" />;
 
   function loadMore() {
     const oldest = items[items.length - 1];
@@ -105,7 +108,7 @@ export default function NotificationsScreen() {
           : prev.map((x) => (x.notificationid === n.notificationid ? { ...x, isread: true } : x))
       );
     }
-    const route = routeForNotification(n, role as "Purchaser" | "Site Manager");
+    const route = routeForNotification(n, role as MobileRole);
     if (route) router.push(route);
   }
 
@@ -114,7 +117,7 @@ export default function NotificationsScreen() {
 
   return (
     <Screen
-      header={
+      header={embedded ? <MainHeader title={t("mgr.tab_alerts")} /> : (
         <FlowHeader
           title={t("nav.notifications")}
           right={
@@ -125,7 +128,7 @@ export default function NotificationsScreen() {
             ) : null
           }
         />
-      }
+      )}
     >
       <Stack.Screen options={{ headerShown: false }} />
 
@@ -185,7 +188,7 @@ export default function NotificationsScreen() {
               <Text style={styles.groupLabel}>{tv("notifications.group", label)}</Text>
               {rows.map((n) => {
                 const { icon, bg, fg } = metaFor(n.type);
-                const clickable = !n.isread || !!routeForNotification(n, role as "Purchaser" | "Site Manager");
+                const clickable = !n.isread || !!routeForNotification(n, role as MobileRole);
                 return (
                   <Pressable
                     key={n.notificationid}
