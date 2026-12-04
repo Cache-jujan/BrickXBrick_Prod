@@ -1,6 +1,7 @@
 // workforce.js (routes): the people list and what happens to a person (W2). Mounted at /api/workforce.
 //
 //   GET   /workers                      list (search by code, name, nickname; filter status, payGroup, project)
+//   GET   /projects                     open projects (id, name) for the pickers
 //   GET   /workers/:id                  one person: stints, rates, assignments
 //   POST  /workers/similar              "is this person already on the list?" (call before hiring)
 //   POST  /workers                      hire: person + first stint + first rate + optional first assignment
@@ -105,6 +106,14 @@ router.get("/workers", canRead, wrap(async (req, res) => {
   const total = await query(`SELECT COUNT(*)::int AS n FROM (${LIST_SQL} ${clause}) x`, params);
   const rows = await query(`${LIST_SQL} ${clause} ORDER BY w.fullName, w.workerCode LIMIT ${limit} OFFSET ${offset}`, params);
   res.json({ total: total.rows[0].n, workers: rows.rows.map(listRow) });
+}));
+
+// Open projects for the Hire and Transfer pickers: id and name only (HR cannot read /api/projects, and no money is sent).
+router.get("/projects", canRead, wrap(async (_req, res) => {
+  const r = await query(
+    "SELECT projectId, name, status FROM projects WHERE status NOT IN ('Completed', 'Cancelled', 'Archived') ORDER BY name"
+  );
+  res.json({ projects: r.rows.map((p) => ({ projectId: p.projectid, name: p.name, status: p.status })) });
 }));
 
 // Registered before /workers/:id so "similar" is not read as an id.

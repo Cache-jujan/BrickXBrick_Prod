@@ -22,6 +22,7 @@ const NAV_BY_ROLE = {
     { to: "/reports", label: "nav.reports", icon: BarChartIcon },
     { to: "/audit", label: "nav.activity_log", icon: HistoryIcon },
     { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon, end: true },
+    { to: "/hr/workers", label: "nav.workforce", icon: UsersIcon },
     { to: "/hr/payroll-settings", label: "nav.payroll_settings", icon: GearIcon },
   ],
   "Project Manager": [
@@ -52,6 +53,7 @@ const NAV_BY_ROLE = {
 
   "HR & Payroll Officer": [
     { to: "/hr", label: "nav.hr_payroll", icon: UsersIcon, end: true },
+    { to: "/hr/workers", label: "nav.workforce", icon: UsersIcon },
     { to: "/hr/payroll-settings", label: "nav.payroll_settings", icon: GearIcon },
     { to: "/audit", label: "nav.activity_log", icon: HistoryIcon },
   ],

@@ -2,6 +2,12 @@
 
 Update this file at the end of every item and session.
 
+## Session 2 setup check (2026-12-04)
+
+- Local Postgres: was down after a restart; started with the pg_ctl command in CLAUDE.md. `pg_isready` on 5433 accepts connections; `npm run migrate` prints "nothing to apply" (001-078). Neon not used.
+- git status: clean on `session-2` (created from `session-1`, which carries the review fixes: HR project filter, CLAUDE.md port 5433).
+- inputs/: README.md, attendance-import-standard.csv. `masterfile-headers.md` is missing, so W5 is built on the generic layout and marked BLOCKED-INPUT. W3, A1, A2, A3 need no input files.
+
 ## Session 1 setup check (2026-12-04)
 
 - Local Postgres: the WSL Postgres 16 on 5432 is not reachable from Windows (a Windows Postgres 17 owns that port and rejects the password). Fix used: a private Postgres 16 cluster started as a normal WSL user (no sudo), on port 5433: `wsl -e bash -c 'cd ~/pgjjcr && /usr/lib/postgresql/16/bin/pg_ctl -D data -o "-p 5433 -c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp" -l log.txt start'`. Use `DATABASE_URL=postgresql://postgres:postgres@localhost:5433/jjcr_dev` (port 5433, not 5432). Migrations 001-076 apply, and a second `npm run migrate` prints "nothing to apply". Neon was never used. (B1-B2 were built before this was set up; their database checks were rerun afterwards, see items.)
@@ -29,7 +35,7 @@ Skipped in the 5-session build: B3 (fresh baseline schema). Not a coding item: R
 | W1 | DONE | 4b5e8b3 | Run npm test in backend with DATABASE_URL set to the local database: the 10 workforce tests pass. Run npm run migrate twice: second prints nothing to apply. | Files: infra/db/migrations/077_workforce.sql, backend/src/lib/workforce.js, backend/test/workforce.test.js. Plan: docs/plans/W1.md. Backend 1029 tests green with the database. Extra (not in the prompt): deletes of workers/stints/assignments are refused by trigger. |
 | W2 | DONE | f195240 | With a local HR login and the API (no screen until W3): POST /api/workforce/workers to hire, then /transfer, /rates, /separate, /rehire; each shows in Activity log (type Workers). | Files: infra/db/migrations/078_workforce_actions.sql, backend routes/workforce.js, lib/workforceRules.js, server.js, audit labels, notification meta. Plan: docs/plans/W2.md. 13 database route tests + access + rules tests, backend 1050 green with the local database; mobile 209. |
 | W4 | DONE | 5acdd23 | Log in as HR, open HR & Payroll > Payroll settings, change Overtime cap to 6, Save, then open Activity log (type Settings): one row, old value empty, new value 6. Try 9: the field shows an error and nothing saves. | Files: backend lib/payrollSettings.js, routes/payrollSettings.js, server.js; frontend pages/Payroll/PayrollSettingsPage, api, App.jsx, Sidebar; i18n. Plan: docs/plans/W4.md. payrollSettings.test.js (10 tests incl. PM cannot PATCH, out of range, defaults, audit). Backend 1060 green on the local database. |
-| W3 | | | | |
+| W3 | DONE | HASH | Log in as HR, open Workforce (sidebar): Hire a worker (type a name like an existing one: the match box appears), open the profile, Transfer, Change rate (a past date shows a warning), Separate (two steps), then Rehire: Employment tab shows both stints. Log in as GM: same screens, no buttons. | Files: backend routes/workforce.js (GET /projects picker), frontend api/workforceApi.js, pages/Workforce/*, App.jsx, Sidebar, i18n (101 keys, en/ceb/fil). Plan: docs/plans/W3.md. Web lint, build and i18n:check pass; backend access test extended. Not clicked through in a browser here (login needs Supabase): needs the owner's manual test. |
 | W5 | | | | |
 | A1 | | | | |
 | A2 | | | | |

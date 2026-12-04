@@ -41,6 +41,7 @@ test("Site Manager, Purchaser, Project Manager and Administrator get 403 everywh
       me = { id: "u2", role };
       assert.equal(await call(server, "GET", "/api/workforce/workers"), 403, `${role} list`);
       assert.equal(await call(server, "GET", `/api/workforce/workers/${ID}`), 403, `${role} one`);
+      assert.equal(await call(server, "GET", "/api/workforce/projects"), 403, `${role} project picker`);
       assert.equal(await call(server, "POST", "/api/workforce/workers/similar", { name: "Juan Cruz" }), 403, `${role} similar`);
       for (const [m, u] of WRITES) assert.equal(await call(server, m, u, {}), 403, `${role} ${u}`);
     }

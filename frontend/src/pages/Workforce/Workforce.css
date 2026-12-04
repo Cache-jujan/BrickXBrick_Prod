@@ -1,0 +1,28 @@
+.wf-page { max-width: 1100px; }
+.wf-toolbar {
+  display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
+  gap: var(--space-3); margin-bottom: var(--space-4); border-bottom: 1px solid var(--color-border);
+}
+.wf-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.wf-filters .projects-search { margin-bottom: var(--space-2); }
+.wf-select {
+  height: 36px; margin-bottom: var(--space-2); padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm);
+  background: var(--color-surface); font-size: var(--text-sm); max-width: 14rem;
+}
+.wf-select:focus { outline: none; border-color: var(--color-brick); box-shadow: 0 0 0 3px var(--color-brick-tint); }
+.wf-code { font-variant-numeric: tabular-nums; color: var(--color-ink-soft); white-space: nowrap; }
+.wf-status { font-size: var(--text-sm); font-weight: 600; }
+.wf-status-active { color: var(--color-success, #2f6b3a); }
+.wf-status-separated { color: var(--color-ink-soft); }
+.wf-pager { display: flex; align-items: center; justify-content: center; gap: var(--space-4); margin-top: var(--space-4); font-size: var(--text-sm); color: var(--color-ink-soft); }
+
+.wf-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-5); margin: var(--space-4) 0; }
+.wf-head-code { font-size: var(--text-sm); color: var(--color-ink-soft); font-variant-numeric: tabular-nums; margin: 0; }
+.wf-head-nick { color: var(--color-ink-soft); margin: 0; }
+.wf-facts { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: 0; }
+.wf-facts dt { font-size: var(--text-sm); color: var(--color-ink-soft); }
+.wf-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wf-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-4); }
+.wf-card { padding: var(--space-4); }
+.wf-meta { display: flex; flex-wrap: wrap; gap: var(--space-5); margin: var(--space-3) 0 0; font-size: var(--text-sm); color: var(--color-ink-soft); }
