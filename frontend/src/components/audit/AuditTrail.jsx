@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import { canOpenProjectPage } from "../../utils/projectLinks";
+import { ProjectName } from "../projects/ProjectName";
 import { extractErrorMessage } from "../../api/client";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
@@ -20,6 +22,7 @@ const DEFAULT_PAGE = 25;
 export function AuditTrail({ load, reloadKey = 0, showProject = false, pageSize = DEFAULT_PAGE }) {
   const PAGE = pageSize;
   const { t, formatDate } = useLocale();
+  const { user } = useAuth();
   const [events, setEvents] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -84,7 +87,7 @@ export function AuditTrail({ load, reloadKey = 0, showProject = false, pageSize 
                       {showProject && (
                         <td data-label={t("nav.project")}>
                           {event.projectId ? (
-                            <Link to={`/projects/${event.projectId}`}>{event.projectName || t("audit.view_project")}</Link>
+                            <ProjectName projectId={event.projectId} name={event.projectName || t(canOpenProjectPage(user?.role) ? "audit.view_project" : "nav.project")} />
                           ) : "—"}
                         </td>
                       )}

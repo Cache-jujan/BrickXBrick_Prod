@@ -8,6 +8,10 @@
 .att-grid-card { margin-bottom: var(--space-5); }
 .att-site { font-weight: 600; min-width: 11rem; }
 .att-empty { color: var(--color-ink-soft); }
+.att-site-filter { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--color-primary); cursor: pointer; text-align: left; }
+.att-site-filter:hover { text-decoration: underline; }
+.att-site-filter:focus-visible { outline: 2px solid var(--color-brick); outline-offset: 2px; }
+.att-filter-chip { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-ink-soft); }
 .att-cell {
   display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 4px 6px; min-height: 36px;
   border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; cursor: pointer; font: inherit;

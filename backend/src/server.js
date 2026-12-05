@@ -115,6 +115,7 @@ app.use("/api/sync", syncRoutes);                 // F10 offline sync
 app.use("/api/reports", reportRoutes);            // F11 financial analytics
 app.use("/api/labor-cost", require("./routes/laborCost")); // X1 labor cost from released payroll (GM, PM own projects)
 app.use("/api/payroll-settings", payrollSettingsRoutes); // W4 payroll limits, editable
+app.use("/api/hr", require("./routes/hrOverview")); // HR home: counts only
 app.use("/api/pay-runs", payRunsRoutes);
 app.use("/api/disputes", require("./routes/disputes")); // D1 disputes: file, verify, decide, escalate
 app.use("/api/office-attendance", require("./routes/officeAttendance")); // O1 office and OJT attendance: standard CSV, manual punches
